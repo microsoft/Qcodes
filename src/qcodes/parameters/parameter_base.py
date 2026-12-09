@@ -12,6 +12,7 @@ from functools import cached_property, wraps
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, overload
 
 import numpy as np
+from opentelemetry import metrics
 from typing_extensions import TypedDict, TypeVar
 
 from qcodes.metadatable import (
@@ -72,6 +73,33 @@ InstrumentTypeVar_co = TypeVar(
 )
 
 LOG = logging.getLogger(__name__)
+_METER = metrics.get_meter(__name__)
+_DELAY_DURATION = _METER.create_histogram(
+    "qcodes.parameter.delay.duration",
+    unit="s",
+    description="Time a parameter slept for its inter_delay or post_delay.",
+    explicit_bucket_boundaries_advisory=(
+        1e-3,
+        3e-3,
+        0.01,
+        0.03,
+        0.1,
+        0.3,
+        1,
+        3,
+        10,
+        30,
+        100,
+    ),
+)
+_INTER_DELAY_ATTRIBUTES = {"qcodes.parameter.delay.kind": "inter"}
+_POST_DELAY_ATTRIBUTES = {"qcodes.parameter.delay.kind": "post"}
+
+
+def _timed_sleep(duration: float, attributes: Mapping[str, str]) -> None:
+    start = time.perf_counter()
+    time.sleep(duration)
+    _DELAY_DURATION.record(time.perf_counter() - start, attributes)
 
 
 class _SetFunction[ValueT](Protocol):
@@ -1093,7 +1121,9 @@ class ParameterBase(
                     if t_elapsed < self.inter_delay:
                         # Sleep until time since last set is larger than
                         # self.inter_delay
-                        time.sleep(self.inter_delay - t_elapsed)
+                        _timed_sleep(
+                            self.inter_delay - t_elapsed, _INTER_DELAY_ATTRIBUTES
+                        )
 
                     # Start timer to measure execution time of set_function
                     t0 = time.perf_counter()
@@ -1122,7 +1152,9 @@ class ParameterBase(
                     t_elapsed = self._t_last_set - t0
                     if t_elapsed < self.post_delay:
                         # Sleep until total time is larger than self.post_delay
-                        time.sleep(self.post_delay - t_elapsed)
+                        _timed_sleep(
+                            self.post_delay - t_elapsed, _POST_DELAY_ATTRIBUTES
+                        )
 
                     self.cache._update_with(value=val_step, raw_value=raw_val_step)
 

@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, cast, overload
 
 import numpy as np
-from opentelemetry import trace
+from opentelemetry import metrics, trace
+from opentelemetry.metrics import Observation
 from tqdm.auto import tqdm
 from typing_extensions import TypedDict
 
@@ -34,6 +35,10 @@ from qcodes.parameters import ParameterBase
 from .sweeps import AbstractSweep, TogetherSweep
 
 if TYPE_CHECKING:
+    from types import TracebackType
+
+    from opentelemetry.metrics import CallbackOptions
+
     from qcodes.dataset.descriptions.versioning.rundescribertypes import Shapes
     from qcodes.dataset.dond.do_nd_utils import (
         ActionsT,
@@ -48,6 +53,97 @@ LOG = logging.getLogger(__name__)
 SweepVarType = Any
 
 TRACER = trace.get_tracer(__name__)
+_METER = metrics.get_meter(__name__)
+
+
+class _StepTotal:
+    __slots__ = ("count", "seconds")
+
+    def __init__(self) -> None:
+        self.seconds = 0.0
+        self.count = 0
+
+
+# Cumulative over the process, keyed by step name and error type (None if the
+# step succeeded). Read by the OpenTelemetry SDK once per export interval, as
+# recording every step on a synchronous instrument costs several microseconds.
+_STEP_TOTALS: dict[tuple[str, str | None], _StepTotal] = {}
+
+
+def _step_total(step: str, error_type: str | None = None) -> _StepTotal:
+    total = _STEP_TOTALS.get((step, error_type))
+    if total is None:
+        total = _STEP_TOTALS.setdefault((step, error_type), _StepTotal())
+    return total
+
+
+def _step_attributes(step: str, error_type: str | None) -> dict[str, str]:
+    if error_type is None:
+        return {"qcodes.dataset.dond.step": step}
+    return {"qcodes.dataset.dond.step": step, "error.type": error_type}
+
+
+def _observe_step_time(options: CallbackOptions) -> list[Observation]:
+    return [
+        Observation(total.seconds, _step_attributes(*key))
+        for key, total in list(_STEP_TOTALS.items())
+        if total.count
+    ]
+
+
+def _observe_step_count(options: CallbackOptions) -> list[Observation]:
+    return [
+        Observation(total.count, _step_attributes(*key))
+        for key, total in list(_STEP_TOTALS.items())
+        if total.count
+    ]
+
+
+_METER.create_observable_counter(
+    "qcodes.dataset.dond.step.time",
+    callbacks=[_observe_step_time],
+    unit="s",
+    description="Total time spent in each step of the points of dond loops.",
+)
+_METER.create_observable_counter(
+    "qcodes.dataset.dond.step.count",
+    callbacks=[_observe_step_count],
+    unit="{step}",
+    description="Number of times each step of the points of dond loops ran.",
+)
+
+
+class _TimedStep:
+    """Add the duration of each run of one ``dond`` loop step to its total.
+
+    Entered once per point, so it must stay cheap. An instance must not be
+    shared between concurrent loops.
+    """
+
+    __slots__ = ("_start", "_step", "_total")
+
+    def __init__(self, step: str) -> None:
+        self._step = step
+        self._total = _step_total(step)
+        self._start = 0.0
+
+    def __enter__(self) -> None:
+        self._start = time.perf_counter()
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        elapsed = time.perf_counter() - self._start
+        total = (
+            self._total
+            if exc_type is None
+            else _step_total(self._step, exc_type.__qualname__)
+        )
+        total.seconds += elapsed
+        total.count += 1
 
 
 class ParameterGroup(TypedDict):
@@ -806,37 +902,57 @@ def dond(
                 for group in measurements.groups
             ]
             additional_setpoints_data = process_params_meas(additional_setpoints)
+            set_step = _TimedStep("set")
+            post_actions_step = _TimedStep("post_actions")
+            delay_step = _TimedStep("delay")
+            get_after_set_step = _TimedStep("get_after_set")
+            read_step = _TimedStep("read")
+            save_step = _TimedStep("save")
+            break_check_step = _TimedStep("break_check")
             for set_events in tqdm(sweeper, disable=not show_progress):
                 LOG.debug("Processing set events: %s", set_events)
                 results: dict[ParameterBase, Any] = {}
                 for set_event in set_events:
                     if set_event.should_set:
-                        set_event.parameter(set_event.new_value)
-                        for act in set_event.actions:
-                            act()
-                        time.sleep(set_event.delay)
+                        with set_step:
+                            set_event.parameter(set_event.new_value)
+                        if set_event.actions:
+                            with post_actions_step:
+                                for act in set_event.actions:
+                                    act()
+                        if set_event.delay:
+                            with delay_step:
+                                time.sleep(set_event.delay)
+                        else:
+                            time.sleep(set_event.delay)
                         if set_event.get_after_set:
-                            set_event.new_value = set_event.parameter()
+                            with get_after_set_step:
+                                set_event.new_value = set_event.parameter()
 
                     results[set_event.parameter] = set_event.new_value
 
-                meas_value_pair = call_params_meas()
+                with read_step:
+                    meas_value_pair = call_params_meas()
                 for meas_param, value in meas_value_pair:
                     results[meas_param] = value
 
-                for datasaver, group in zip(datasavers, measurements.groups):
-                    filtered_results_list = [
-                        (param, value)
-                        for param, value in results.items()
-                        if param in group.parameters
-                    ]
-                    datasaver.add_result(
-                        *filtered_results_list,
-                        *additional_setpoints_data,
-                    )
+                with save_step:
+                    for datasaver, group in zip(datasavers, measurements.groups):
+                        filtered_results_list = [
+                            (param, value)
+                            for param, value in results.items()
+                            if param in group.parameters
+                        ]
+                        datasaver.add_result(
+                            *filtered_results_list,
+                            *additional_setpoints_data,
+                        )
 
-                if callable(break_condition) and break_condition():
-                    raise BreakConditionInterrupt("Break condition was met.")
+                if callable(break_condition):
+                    with break_check_step:
+                        should_break = break_condition()
+                    if should_break:
+                        raise BreakConditionInterrupt("Break condition was met.")
     finally:
         for datasaver in datasavers:
             ds, plot_axis, plot_color = _handle_plotting(

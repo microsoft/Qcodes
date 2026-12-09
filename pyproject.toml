@@ -46,7 +46,7 @@ dependencies = [
     "websockets>=11.0",
     "xarray>=2023.08.0",
     "cf_xarray>=0.8.4",
-    "opentelemetry-api>=1.17.0",
+    "opentelemetry-api>=1.30.0",
     "pillow>=10.2.0",
     "dask>=2022.1.0", # we are making use of xarray features that requires dask implicitly
 ]
@@ -71,6 +71,7 @@ test = [
     "lxml>=4.9.4",
     "lxml-stubs>=0.4.0",
     "mypy>=1.20.0",
+    "opentelemetry-sdk>=1.30.0", # in-memory telemetry readers in tests
     "pandas-stubs>=1.2.0.1",
     "parso>=0.8.6", # sphinx extension tests
     "pytest>=8.2.0",
