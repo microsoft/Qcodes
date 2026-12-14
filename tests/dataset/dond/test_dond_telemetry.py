@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -17,6 +19,7 @@ from qcodes.dataset import LinSweep, dond
 from qcodes.dataset import threading as qcodes_threading
 from qcodes.dataset.dond import do_nd
 from qcodes.dataset.threading import ThreadPoolParamsCaller
+from qcodes.instrument_drivers.mock_instruments import DummyBase
 from qcodes.parameters import ManualParameter, Parameter
 
 if TYPE_CHECKING:
@@ -204,10 +207,48 @@ def test_measurement_lifecycle_spans(
 def test_thread_pool_shutdown_span_waits_for_running_reads(
     span_exporter: InMemorySpanExporter,
 ) -> None:
-    caller = ThreadPoolParamsCaller(ManualParameter("measured", initial_value=1.0))
+    # Reads of different instruments run in different threads. When one read
+    # fails, the other is still running while the pool shuts down.
+    slow_read_started = threading.Event()
+    finish_slow_read = threading.Event()
+    slow_read_finished_ns: list[int] = []
 
-    with caller as call:
-        call()
+    def slow_read() -> float:
+        slow_read_started.set()
+        assert finish_slow_read.wait(timeout=10)
+        slow_read_finished_ns.append(time.time_ns())
+        return 1.0
+
+    def failing_read() -> float:
+        assert slow_read_started.wait(timeout=10)
+        raise ValueError("read failed")
+
+    slow_instrument = DummyBase("slow_instrument")
+    failing_instrument = DummyBase("failing_instrument")
+    try:
+        caller = ThreadPoolParamsCaller(
+            Parameter("slow", instrument=slow_instrument, get_cmd=slow_read),
+            Parameter("failing", instrument=failing_instrument, get_cmd=failing_read),
+        )
+        release = threading.Timer(0.05, finish_slow_read.set)
+
+        def read_then_shut_down() -> None:
+            with caller as call:
+                try:
+                    call()
+                finally:
+                    # The slow read finishes only after shutdown has started.
+                    release.start()
+
+        with pytest.raises(ValueError, match="read failed"):
+            read_then_shut_down()
+        release.join()
+    finally:
+        slow_instrument.close()
+        failing_instrument.close()
 
     (span,) = span_exporter.get_finished_spans()
     assert span.name == "qcodes.dataset.ThreadPoolParamsCaller.shutdown"
+    assert span.start_time is not None and span.end_time is not None
+    (finished_ns,) = slow_read_finished_ns
+    assert span.start_time < finished_ns <= span.end_time
