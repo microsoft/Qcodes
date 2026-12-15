@@ -1,4 +1,4 @@
-"""Tests of the OpenTelemetry spans and metrics recorded by dond."""
+"""Tests of the OpenTelemetry spans recorded by dond."""
 
 from __future__ import annotations
 
@@ -7,9 +7,8 @@ import time
 from typing import TYPE_CHECKING
 
 import pytest
-from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import InMemoryMetricReader, NumberDataPoint
-from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry import trace
+from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
@@ -17,29 +16,30 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 
 from qcodes.dataset import LinSweep, dond
 from qcodes.dataset import threading as qcodes_threading
-from qcodes.dataset.dond import do_nd
 from qcodes.dataset.threading import ThreadPoolParamsCaller
 from qcodes.instrument_drivers.mock_instruments import DummyBase
 from qcodes.parameters import ManualParameter, Parameter
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from pytest_mock import MockerFixture
 
     from qcodes.dataset.experiment_container import Experiment
 
 
 @pytest.fixture
-def metric_reader(mocker: MockerFixture) -> InMemoryMetricReader:
-    mocker.patch.object(do_nd, "_STEP_TOTALS", {})
-    reader = InMemoryMetricReader()
-    meter = MeterProvider(metric_readers=[reader]).get_meter("test")
-    meter.create_observable_counter(
-        "time", callbacks=[do_nd._observe_step_time], unit="s"
-    )
-    meter.create_observable_counter(
-        "count", callbacks=[do_nd._observe_step_count], unit="{step}"
-    )
-    return reader
+def dond_span(mocker: MockerFixture) -> Iterator[ReadableSpan]:
+    """A recording span that dond writes its timing attributes to.
+
+    The real dond span comes from a decorator bound at import time to the global
+    tracer provider, which tests do not configure.
+    """
+    span = TracerProvider().get_tracer("test").start_span("qcodes.dataset.dond")
+    mocker.patch.object(trace, "get_current_span", return_value=span)
+    assert isinstance(span, ReadableSpan)
+    yield span
+    span.end()
 
 
 @pytest.fixture
@@ -53,39 +53,26 @@ def span_exporter(mocker: MockerFixture) -> InMemorySpanExporter:
     return exporter
 
 
-type _Key = tuple[tuple[str, str], ...]
-
-
-def _step_points(reader: InMemoryMetricReader) -> dict[_Key, tuple[float, int]]:
-    """Return the total time and count of each step, keyed by attributes."""
-    data = reader.get_metrics_data()
-    assert data is not None
-    values: dict[str, dict[_Key, float]] = {}
-    for resource_metrics in data.resource_metrics:
-        for scope_metrics in resource_metrics.scope_metrics:
-            for metric in scope_metrics.metrics:
-                for point in metric.data.data_points:
-                    assert isinstance(point, NumberDataPoint)
-                    assert point.attributes is not None
-                    key = tuple(
-                        sorted((str(k), str(v)) for k, v in point.attributes.items())
-                    )
-                    values.setdefault(metric.name, {})[key] = point.value
+def _timing(span: ReadableSpan) -> dict[str, float | int]:
+    """Return the timing attributes dond wrote, without their common prefix."""
+    prefix = "qcodes.dataset.dond."
     return {
-        key: (seconds, int(values["count"][key]))
-        for key, seconds in values.get("time", {}).items()
+        key.removeprefix(prefix): value
+        for key, value in (span.attributes or {}).items()
+        if key.startswith(prefix) and isinstance(value, float | int)
     }
 
 
-def _step(name: str, error: str | None = None) -> tuple[tuple[str, str], ...]:
-    attributes = {"qcodes.dataset.dond.step": name}
-    if error is not None:
-        attributes["error.type"] = error
-    return tuple(sorted(attributes.items()))
+def _step_keys(*steps: str) -> set[str]:
+    return {
+        f"step.{step}.{field}"
+        for step in steps
+        for field in ("duration", "count", "error_count")
+    }
 
 
 def test_dond_records_every_step(
-    experiment: Experiment, metric_reader: InMemoryMetricReader
+    experiment: Experiment, dond_span: ReadableSpan
 ) -> None:
     swept = ManualParameter("swept", initial_value=0.0)
     measured = ManualParameter("measured", initial_value=1.0)
@@ -108,7 +95,7 @@ def test_dond_records_every_step(
         show_progress=False,
     )
 
-    points = _step_points(metric_reader)
+    timing = _timing(dond_span)
     steps = (
         "set",
         "post_actions",
@@ -118,13 +105,15 @@ def test_dond_records_every_step(
         "save",
         "break_check",
     )
-    assert set(points) == {_step(step) for step in steps}
-    assert all(points[_step(step)][1] == 3 for step in steps)
-    assert points[_step("delay")][0] >= 3 * 0.001
+    assert set(timing) == _step_keys(*steps)
+    for step in steps:
+        assert timing[f"step.{step}.count"] == 3
+        assert timing[f"step.{step}.error_count"] == 0
+    assert timing["step.delay.duration"] >= 3 * 0.001
 
 
 def test_dond_skips_steps_with_nothing_to_do(
-    experiment: Experiment, metric_reader: InMemoryMetricReader
+    experiment: Experiment, dond_span: ReadableSpan
 ) -> None:
     dond(
         LinSweep(ManualParameter("swept", initial_value=0.0), 0, 1, 2),
@@ -134,15 +123,11 @@ def test_dond_skips_steps_with_nothing_to_do(
         show_progress=False,
     )
 
-    assert set(_step_points(metric_reader)) == {
-        _step("set"),
-        _step("read"),
-        _step("save"),
-    }
+    assert set(_timing(dond_span)) == _step_keys("set", "read", "save")
 
 
-def test_dond_records_failed_step_with_error_type(
-    experiment: Experiment, metric_reader: InMemoryMetricReader
+def test_dond_records_failed_step(
+    experiment: Experiment, dond_span: ReadableSpan
 ) -> None:
     def fail() -> float:
         raise ValueError("not exported")
@@ -157,10 +142,32 @@ def test_dond_records_failed_step_with_error_type(
             use_threads=False,
         )
 
-    points = _step_points(metric_reader)
-    assert points[_step("read", "ValueError")][1] == 1
-    assert _step("read") not in points
-    assert _step("save") not in points
+    timing = _timing(dond_span)
+    assert set(timing) == _step_keys("set", "read")
+    assert timing["step.read.count"] == 1
+    assert timing["step.read.error_count"] == 1
+
+
+def test_dond_records_parameter_delays_of_its_own_loop(
+    experiment: Experiment, dond_span: ReadableSpan
+) -> None:
+    swept = ManualParameter("swept", initial_value=0.0)
+    swept.post_delay = 0.001
+    # Outside the loop: not part of this dond's totals.
+    swept(-1)
+
+    dond(
+        LinSweep(swept, 0, 1, 3),
+        ManualParameter("measured", initial_value=1.0),
+        exp=experiment,
+        do_plot=False,
+        show_progress=False,
+    )
+
+    timing = _timing(dond_span)
+    assert timing["parameter_delay.post.count"] == 3
+    assert timing["parameter_delay.post.duration"] > 0
+    assert "parameter_delay.inter.count" not in timing
 
 
 def test_measurement_lifecycle_spans(

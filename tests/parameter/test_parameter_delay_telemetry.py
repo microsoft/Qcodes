@@ -4,8 +4,6 @@ import time
 from typing import TYPE_CHECKING
 
 import pytest
-from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import HistogramDataPoint, InMemoryMetricReader
 
 from qcodes.parameters import ManualParameter, parameter_base
 
@@ -30,36 +28,28 @@ class _FakeTime:
         return time.time()
 
 
-def test_parameter_delays_are_recorded(mocker: MockerFixture) -> None:
-    reader = InMemoryMetricReader()
-    meter = MeterProvider(metric_readers=[reader]).get_meter("test")
-    mocker.patch.object(
-        parameter_base,
-        "_DELAY_DURATION",
-        meter.create_histogram("qcodes.parameter.delay.duration", unit="s"),
-    )
+def test_parameter_delays_are_added_to_the_current_totals(
+    mocker: MockerFixture,
+) -> None:
     mocker.patch.object(parameter_base, "time", _FakeTime())
     # Created at t=0, which counts as its last set.
     param = ManualParameter("param")
     param.post_delay = 0.002
     param.inter_delay = 0.01
 
-    # Sleeps 0.01 s before setting (inter) and 0.002 s after (post).
-    param(1)
-    # Last set 0.002 s ago: sleeps 0.008 s (inter), then 0.002 s (post).
-    param(2)
+    totals = parameter_base._DelayTotals()
+    token = parameter_base._DELAY_TOTALS.set(totals)
+    try:
+        # Sleeps 0.01 s before setting (inter) and 0.002 s after (post).
+        param(1)
+        # Last set 0.002 s ago: sleeps 0.008 s (inter), then 0.002 s (post).
+        param(2)
+    finally:
+        parameter_base._DELAY_TOTALS.reset(token)
+    # Without totals in the context, delays are slept but not collected.
+    param(3)
 
-    data = reader.get_metrics_data()
-    assert data is not None
-    points = {
-        point.attributes["qcodes.parameter.delay.kind"]: point
-        for resource_metrics in data.resource_metrics
-        for scope_metrics in resource_metrics.scope_metrics
-        for metric in scope_metrics.metrics
-        for point in metric.data.data_points
-        if isinstance(point, HistogramDataPoint) and point.attributes is not None
-    }
-    assert points["post"].count == 2
-    assert points["post"].sum == pytest.approx(0.004)
-    assert points["inter"].count == 2
-    assert points["inter"].sum == pytest.approx(0.018)
+    assert totals.post.count == 2
+    assert totals.post.seconds == pytest.approx(0.004)
+    assert totals.inter.count == 2
+    assert totals.inter.seconds == pytest.approx(0.018)

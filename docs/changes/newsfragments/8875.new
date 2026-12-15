@@ -1,11 +1,8 @@
 Measurements and ``dond`` now report where their time goes through OpenTelemetry.
 Each measurement span has child spans for setup, enter actions, the final flush,
 exit actions, completion and automatic export, and the shutdown of the thread pool
-used for threaded reads is a span of its own. The counters
-``qcodes.dataset.dond.step.time`` and ``qcodes.dataset.dond.step.count`` report
-the total time spent in, and the number of runs of, each step of the points of
-``dond`` loops (set, post actions, delay, get after set, read, save and break
-check), and the histogram ``qcodes.parameter.delay.duration`` records the time
-parameters sleep for their ``inter_delay`` and ``post_delay``. Metrics are only
-collected when an OpenTelemetry meter provider is configured. QCoDeS now requires
-``opentelemetry-api`` 1.30.0 or newer.
+used for threaded reads is a span of its own. When the loop ends, the ``dond``
+span gets attributes with the total time, number of runs and number of failures
+of each step of its points (set, post actions, delay, get after set, read, save
+and break check), and the total time and number of parameter ``inter_delay`` and
+``post_delay`` sleeps during the loop.

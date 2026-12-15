@@ -9,8 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, cast, overload
 
 import numpy as np
-from opentelemetry import metrics, trace
-from opentelemetry.metrics import Observation
+from opentelemetry import trace
 from tqdm.auto import tqdm
 from typing_extensions import TypedDict
 
@@ -31,13 +30,12 @@ from qcodes.dataset.threading import (
     process_params_meas,
 )
 from qcodes.parameters import ParameterBase
+from qcodes.parameters.parameter_base import _DELAY_TOTALS, _DelayTotals
 
 from .sweeps import AbstractSweep, TogetherSweep
 
 if TYPE_CHECKING:
     from types import TracebackType
-
-    from opentelemetry.metrics import CallbackOptions
 
     from qcodes.dataset.descriptions.versioning.rundescribertypes import Shapes
     from qcodes.dataset.dond.do_nd_utils import (
@@ -53,78 +51,24 @@ LOG = logging.getLogger(__name__)
 SweepVarType = Any
 
 TRACER = trace.get_tracer(__name__)
-_METER = metrics.get_meter(__name__)
-
-
-class _StepTotal:
-    __slots__ = ("count", "seconds")
-
-    def __init__(self) -> None:
-        self.seconds = 0.0
-        self.count = 0
-
-
-# Cumulative over the process, keyed by step name and error type (None if the
-# step succeeded). Read by the OpenTelemetry SDK once per export interval, as
-# recording every step on a synchronous instrument costs several microseconds.
-_STEP_TOTALS: dict[tuple[str, str | None], _StepTotal] = {}
-
-
-def _step_total(step: str, error_type: str | None = None) -> _StepTotal:
-    total = _STEP_TOTALS.get((step, error_type))
-    if total is None:
-        total = _STEP_TOTALS.setdefault((step, error_type), _StepTotal())
-    return total
-
-
-def _step_attributes(step: str, error_type: str | None) -> dict[str, str]:
-    if error_type is None:
-        return {"qcodes.dataset.dond.step": step}
-    return {"qcodes.dataset.dond.step": step, "error.type": error_type}
-
-
-def _observe_step_time(options: CallbackOptions) -> list[Observation]:
-    return [
-        Observation(total.seconds, _step_attributes(*key))
-        for key, total in list(_STEP_TOTALS.items())
-        if total.count
-    ]
-
-
-def _observe_step_count(options: CallbackOptions) -> list[Observation]:
-    return [
-        Observation(total.count, _step_attributes(*key))
-        for key, total in list(_STEP_TOTALS.items())
-        if total.count
-    ]
-
-
-_METER.create_observable_counter(
-    "qcodes.dataset.dond.step.time",
-    callbacks=[_observe_step_time],
-    unit="s",
-    description="Total time spent in each step of the points of dond loops.",
-)
-_METER.create_observable_counter(
-    "qcodes.dataset.dond.step.count",
-    callbacks=[_observe_step_count],
-    unit="{step}",
-    description="Number of times each step of the points of dond loops ran.",
-)
+_STEP_ATTRIBUTE_PREFIX = "qcodes.dataset.dond.step."
+_DELAY_ATTRIBUTE_PREFIX = "qcodes.dataset.dond.parameter_delay."
 
 
 class _TimedStep:
-    """Add the duration of each run of one ``dond`` loop step to its total.
+    """Time each run of one step of the points of a ``dond`` loop.
 
-    Entered once per point, so it must stay cheap. An instance must not be
-    shared between concurrent loops.
+    Entered once per point, so it only adds to totals, which are written to the
+    ``dond`` span when the loop ends.
     """
 
-    __slots__ = ("_start", "_step", "_total")
+    __slots__ = ("_start", "count", "error_count", "seconds", "step")
 
     def __init__(self, step: str) -> None:
-        self._step = step
-        self._total = _step_total(step)
+        self.step = step
+        self.seconds = 0.0
+        self.count = 0
+        self.error_count = 0
         self._start = 0.0
 
     def __enter__(self) -> None:
@@ -136,14 +80,28 @@ class _TimedStep:
         exc_value: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        elapsed = time.perf_counter() - self._start
-        total = (
-            self._total
-            if exc_type is None
-            else _step_total(self._step, exc_type.__qualname__)
-        )
-        total.seconds += elapsed
-        total.count += 1
+        self.seconds += time.perf_counter() - self._start
+        self.count += 1
+        if exc_type is not None:
+            self.error_count += 1
+
+
+def _timing_attributes(
+    steps: Sequence[_TimedStep], delays: _DelayTotals
+) -> dict[str, float | int]:
+    """Describe where the time of a ``dond`` loop went, as span attributes."""
+    attributes: dict[str, float | int] = {}
+    for step in steps:
+        if step.count:
+            prefix = f"{_STEP_ATTRIBUTE_PREFIX}{step.step}."
+            attributes[f"{prefix}duration"] = step.seconds
+            attributes[f"{prefix}count"] = step.count
+            attributes[f"{prefix}error_count"] = step.error_count
+    for kind, total in (("inter", delays.inter), ("post", delays.post)):
+        if total.count:
+            attributes[f"{_DELAY_ATTRIBUTE_PREFIX}{kind}.duration"] = total.seconds
+            attributes[f"{_DELAY_ATTRIBUTE_PREFIX}{kind}.count"] = total.count
+    return attributes
 
 
 class ParameterGroup(TypedDict):
@@ -886,6 +844,18 @@ def dond(
     interrupted: Callable[  # noqa: E731
         [], KeyboardInterrupt | BreakConditionInterrupt | None
     ] = lambda: None
+    dond_span = trace.get_current_span()
+    set_step = _TimedStep("set")
+    post_actions_step = _TimedStep("post_actions")
+    delay_step = _TimedStep("delay")
+    get_after_set_step = _TimedStep("get_after_set")
+    read_step = _TimedStep("read")
+    save_step = _TimedStep("save")
+    break_check_step = _TimedStep("break_check")
+    # Collects the inter_delay and post_delay sleeps of parameters set by the
+    # loop on this thread.
+    delays = _DelayTotals()
+    delays_token = _DELAY_TOTALS.set(delays)
     try:
         with (
             catch_interrupts() as interrupted,
@@ -902,13 +872,6 @@ def dond(
                 for group in measurements.groups
             ]
             additional_setpoints_data = process_params_meas(additional_setpoints)
-            set_step = _TimedStep("set")
-            post_actions_step = _TimedStep("post_actions")
-            delay_step = _TimedStep("delay")
-            get_after_set_step = _TimedStep("get_after_set")
-            read_step = _TimedStep("read")
-            save_step = _TimedStep("save")
-            break_check_step = _TimedStep("break_check")
             for set_events in tqdm(sweeper, disable=not show_progress):
                 LOG.debug("Processing set events: %s", set_events)
                 results: dict[ParameterBase, Any] = {}
@@ -954,6 +917,18 @@ def dond(
                     if should_break:
                         raise BreakConditionInterrupt("Break condition was met.")
     finally:
+        _DELAY_TOTALS.reset(delays_token)
+        if dond_span.is_recording():
+            steps = (
+                set_step,
+                post_actions_step,
+                delay_step,
+                get_after_set_step,
+                read_step,
+                save_step,
+                break_check_step,
+            )
+            dond_span.set_attributes(_timing_attributes(steps, delays))
         for datasaver in datasavers:
             ds, plot_axis, plot_color = _handle_plotting(
                 datasaver.dataset, do_plot, interrupted()
