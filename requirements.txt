@@ -123,7 +123,7 @@ ipywidgets==8.1.9
     # via
     #   qcodes (pyproject.toml)
     #   qcodes
-jedi==0.20.1
+jedi==0.20.2
     # via ipython
 jinja2==3.1.6
     # via
