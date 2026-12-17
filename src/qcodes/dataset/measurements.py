@@ -655,7 +655,8 @@ class Runner:
         with ExitStack() as stack:
             stack.enter_context(trace.use_span(self._span, end_on_exit=True))
             try:
-                datasaver = self._enter_measurement()
+                with TRACER.start_as_current_span("qcodes.dataset.Measurement.setup"):
+                    datasaver = self._enter_measurement()
             except BaseException:
                 self._span.set_status(trace.Status(trace.StatusCode.ERROR))
                 raise
@@ -665,8 +666,9 @@ class Runner:
     def _enter_measurement(self) -> DataSaver:
         # TODO: should user actions really precede the dataset?
         # first do whatever bootstrapping the user specified
-        for func, args in self.enteractions:
-            func(*args)
+        with TRACER.start_as_current_span("qcodes.dataset.Measurement.enter_actions"):
+            for func, args in self.enteractions:
+                func(*args)
 
         # next set up the "datasaver"
         if self.experiment is not None:
@@ -797,11 +799,15 @@ class Runner:
         ):
             add_result_time = self.datasaver._add_result_time_ns
             self._span.set_attribute("qcodes_add_result_time_ms", add_result_time / 1e6)
-            self.datasaver.flush_data_to_database(block=True)
+            with TRACER.start_as_current_span("qcodes.dataset.Measurement.flush"):
+                self.datasaver.flush_data_to_database(block=True)
 
             # perform the "teardown" events
-            for func, args in self.exitactions:
-                func(*args)
+            with TRACER.start_as_current_span(
+                "qcodes.dataset.Measurement.exit_actions"
+            ):
+                for func, args in self.exitactions:
+                    func(*args)
 
             if exception_type:
                 # if an exception happened during the measurement,
@@ -826,9 +832,11 @@ class Runner:
             # finishing the measurement
             # Note that the completion of a dataset entails waiting for the
             # write thread to terminate (iff the write thread has been started)
-            self.ds.mark_completed()
+            with TRACER.start_as_current_span("qcodes.dataset.Measurement.complete"):
+                self.ds.mark_completed()
             if get_data_export_automatic():
-                self.datasaver.export_data()
+                with TRACER.start_as_current_span("qcodes.dataset.Measurement.export"):
+                    self.datasaver.export_data()
             log.info(
                 f"Finished measurement with guid: {self.ds.guid}. "
                 f"{self._extra_log_info}"

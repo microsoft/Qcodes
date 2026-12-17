@@ -30,10 +30,13 @@ from qcodes.dataset.threading import (
     process_params_meas,
 )
 from qcodes.parameters import ParameterBase
+from qcodes.parameters.parameter_base import _DELAY_TOTALS, _DelayTotals
 
 from .sweeps import AbstractSweep, TogetherSweep
 
 if TYPE_CHECKING:
+    from types import TracebackType
+
     from qcodes.dataset.descriptions.versioning.rundescribertypes import Shapes
     from qcodes.dataset.dond.do_nd_utils import (
         ActionsT,
@@ -48,6 +51,57 @@ LOG = logging.getLogger(__name__)
 SweepVarType = Any
 
 TRACER = trace.get_tracer(__name__)
+_STEP_ATTRIBUTE_PREFIX = "qcodes.dataset.dond.step."
+_DELAY_ATTRIBUTE_PREFIX = "qcodes.dataset.dond.parameter_delay."
+
+
+class _TimedStep:
+    """Time each run of one step of the points of a ``dond`` loop.
+
+    Entered once per point, so it only adds to totals, which are written to the
+    ``dond`` span when the loop ends.
+    """
+
+    __slots__ = ("_start", "count", "error_count", "seconds", "step")
+
+    def __init__(self, step: str) -> None:
+        self.step = step
+        self.seconds = 0.0
+        self.count = 0
+        self.error_count = 0
+        self._start = 0.0
+
+    def __enter__(self) -> None:
+        self._start = time.perf_counter()
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.seconds += time.perf_counter() - self._start
+        self.count += 1
+        if exc_type is not None:
+            self.error_count += 1
+
+
+def _timing_attributes(
+    steps: Sequence[_TimedStep], delays: _DelayTotals
+) -> dict[str, float | int]:
+    """Describe where the time of a ``dond`` loop went, as span attributes."""
+    attributes: dict[str, float | int] = {}
+    for step in steps:
+        if step.count:
+            prefix = f"{_STEP_ATTRIBUTE_PREFIX}{step.step}."
+            attributes[f"{prefix}duration"] = step.seconds
+            attributes[f"{prefix}count"] = step.count
+            attributes[f"{prefix}error_count"] = step.error_count
+    for kind, total in (("inter", delays.inter), ("post", delays.post)):
+        if total.count:
+            attributes[f"{_DELAY_ATTRIBUTE_PREFIX}{kind}.duration"] = total.seconds
+            attributes[f"{_DELAY_ATTRIBUTE_PREFIX}{kind}.count"] = total.count
+    return attributes
 
 
 class ParameterGroup(TypedDict):
@@ -790,6 +844,18 @@ def dond(
     interrupted: Callable[  # noqa: E731
         [], KeyboardInterrupt | BreakConditionInterrupt | None
     ] = lambda: None
+    dond_span = trace.get_current_span()
+    set_step = _TimedStep("set")
+    post_actions_step = _TimedStep("post_actions")
+    delay_step = _TimedStep("delay")
+    get_after_set_step = _TimedStep("get_after_set")
+    read_step = _TimedStep("read")
+    save_step = _TimedStep("save")
+    break_check_step = _TimedStep("break_check")
+    # Collects the inter_delay and post_delay sleeps of parameters set by the
+    # loop on this thread.
+    delays = _DelayTotals()
+    delays_token = _DELAY_TOTALS.set(delays)
     try:
         with (
             catch_interrupts() as interrupted,
@@ -811,33 +877,58 @@ def dond(
                 results: dict[ParameterBase, Any] = {}
                 for set_event in set_events:
                     if set_event.should_set:
-                        set_event.parameter(set_event.new_value)
-                        for act in set_event.actions:
-                            act()
-                        time.sleep(set_event.delay)
+                        with set_step:
+                            set_event.parameter(set_event.new_value)
+                        if set_event.actions:
+                            with post_actions_step:
+                                for act in set_event.actions:
+                                    act()
+                        if set_event.delay:
+                            with delay_step:
+                                time.sleep(set_event.delay)
+                        else:
+                            time.sleep(set_event.delay)
                         if set_event.get_after_set:
-                            set_event.new_value = set_event.parameter()
+                            with get_after_set_step:
+                                set_event.new_value = set_event.parameter()
 
                     results[set_event.parameter] = set_event.new_value
 
-                meas_value_pair = call_params_meas()
+                with read_step:
+                    meas_value_pair = call_params_meas()
                 for meas_param, value in meas_value_pair:
                     results[meas_param] = value
 
-                for datasaver, group in zip(datasavers, measurements.groups):
-                    filtered_results_list = [
-                        (param, value)
-                        for param, value in results.items()
-                        if param in group.parameters
-                    ]
-                    datasaver.add_result(
-                        *filtered_results_list,
-                        *additional_setpoints_data,
-                    )
+                with save_step:
+                    for datasaver, group in zip(datasavers, measurements.groups):
+                        filtered_results_list = [
+                            (param, value)
+                            for param, value in results.items()
+                            if param in group.parameters
+                        ]
+                        datasaver.add_result(
+                            *filtered_results_list,
+                            *additional_setpoints_data,
+                        )
 
-                if callable(break_condition) and break_condition():
-                    raise BreakConditionInterrupt("Break condition was met.")
+                if callable(break_condition):
+                    with break_check_step:
+                        should_break = break_condition()
+                    if should_break:
+                        raise BreakConditionInterrupt("Break condition was met.")
     finally:
+        _DELAY_TOTALS.reset(delays_token)
+        if dond_span.is_recording():
+            steps = (
+                set_step,
+                post_actions_step,
+                delay_step,
+                get_after_set_step,
+                read_step,
+                save_step,
+                break_check_step,
+            )
+            dond_span.set_attributes(_timing_attributes(steps, delays))
         for datasaver in datasavers:
             ds, plot_axis, plot_color = _handle_plotting(
                 datasaver.dataset, do_plot, interrupted()

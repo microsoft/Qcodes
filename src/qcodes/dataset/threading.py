@@ -11,12 +11,17 @@ from collections import defaultdict
 from functools import partial
 from typing import TYPE_CHECKING, Protocol
 
+from opentelemetry import context as otel_context
+from opentelemetry import trace
+
 from qcodes.utils import RespondingThread
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from types import TracebackType
     from typing import Self
+
+    from opentelemetry.context import Context
 
     from qcodes.dataset.data_set_protocol import ValuesType
     from qcodes.parameters import ParamDataType, ParameterBase
@@ -25,6 +30,7 @@ type ParamMeasT = "ParameterBase | Callable[[], None]"
 type OutType = "list[tuple[ParameterBase, ValuesType]]"
 
 _LOGGER = logging.getLogger(__name__)
+TRACER = trace.get_tracer(__name__)
 
 
 class _ParamCaller:
@@ -191,6 +197,7 @@ class ThreadPoolParamsCaller(_ParamsCallerProtocol):
             max_workers=max_worker_threads,
             thread_name_prefix=thread_name_prefix,
         )
+        self._context: Context | None = None
 
     def __call__(self) -> OutType:
         """
@@ -209,6 +216,9 @@ class ThreadPoolParamsCaller(_ParamsCallerProtocol):
         return output
 
     def __enter__(self) -> Self:
+        # The shutdown span belongs to the code that opened the pool, not to
+        # whatever span is current when it is closed.
+        self._context = otel_context.get_current()
         self._thread_pool.__enter__()
         return self
 
@@ -218,4 +228,8 @@ class ThreadPoolParamsCaller(_ParamsCallerProtocol):
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> None:
-        self._thread_pool.__exit__(exc_type, exc_val, exc_tb)
+        # Waits for reads still running in the pool, e.g. after another failed.
+        with TRACER.start_as_current_span(
+            "qcodes.dataset.ThreadPoolParamsCaller.shutdown", context=self._context
+        ):
+            self._thread_pool.__exit__(exc_type, exc_val, exc_tb)

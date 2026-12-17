@@ -1,0 +1,8 @@
+Measurements and ``dond`` now report where their time goes through OpenTelemetry.
+Each measurement span has child spans for setup, enter actions, the final flush,
+exit actions, completion and automatic export, and the shutdown of the thread pool
+used for threaded reads is a span of its own. When the loop ends, the ``dond``
+span gets attributes with the total time, number of runs and number of failures
+of each step of its points (set, post actions, delay, get after set, read, save
+and break check), and the total time and number of parameter ``inter_delay`` and
+``post_delay`` sleeps during the loop.
