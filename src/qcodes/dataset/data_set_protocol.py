@@ -53,10 +53,10 @@ _EXPORT_CALLBACKS = set(entry_points(group="qcodes.dataset.on_export"))
 type ScalarResTypes = str | complex | np.integer | np.floating | np.complexfloating
 type ValuesType = (
     ScalarResTypes
-    | npt.NDArray
+    | npt.NDArray[Any]
     | Sequence[ScalarResTypes]
     | Sequence[Sequence[ScalarResTypes]]
-    | Sequence[npt.NDArray]
+    | Sequence[npt.NDArray[Any]]
 )
 type ResType = "tuple[ParameterBase | str, ValuesType]"
 type SetpointsType = "Sequence[str | ParameterBase]"
@@ -67,7 +67,7 @@ type SPECS = list[ParamSpec]
 # the DataSet constructor for a while, then deprecate SPECS and finally remove
 # the ParamSpec class
 type SpecsOrInterDeps = SPECS | InterDependencies_
-type ParameterData = dict[str, dict[str, npt.NDArray]]
+type ParameterData = dict[str, dict[str, npt.NDArray[Any]]]
 
 LOG = logging.getLogger(__name__)
 

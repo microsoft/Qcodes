@@ -1,25 +1,33 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Generic
 
 import numpy as np
 import numpy.typing as npt
+from typing_extensions import TypeVar
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterator, Sequence
 
     from qcodes.dataset.dond.do_nd_utils import ActionsT
     from qcodes.parameters import ParameterBase
 
+# The default ensures that a bare ``AbstractSweep`` annotation, or an
+# ``ArraySweep`` created from a plain sequence, has an ``Any`` rather
+# than an unknown scalar type.
+_SweepScalarT_co = TypeVar(
+    "_SweepScalarT_co", bound=np.generic, default=Any, covariant=True
+)
 
-class AbstractSweep[T: np.generic](ABC):
+
+class AbstractSweep(ABC, Generic[_SweepScalarT_co]):
     """
     Abstract sweep class that defines an interface for concrete sweep classes.
     """
 
     @abstractmethod
-    def get_setpoints(self) -> npt.NDArray[T]:
+    def get_setpoints(self) -> npt.NDArray[_SweepScalarT_co]:
         """
         Returns an array of setpoint values for this sweep.
         """
@@ -188,7 +196,7 @@ class LogSweep(AbstractSweep[np.floating]):
         return self._get_after_set
 
 
-class ArraySweep[T: np.generic](AbstractSweep):
+class ArraySweep(AbstractSweep[_SweepScalarT_co]):
     """
     Sweep the values of a given array.
 
@@ -205,7 +213,7 @@ class ArraySweep[T: np.generic](AbstractSweep):
     def __init__(
         self,
         param: ParameterBase,
-        array: Sequence[Any] | npt.NDArray[T],
+        array: Sequence[Any] | npt.NDArray[_SweepScalarT_co],
         delay: float = 0,
         post_actions: ActionsT = (),
         get_after_set: bool = False,
@@ -216,7 +224,7 @@ class ArraySweep[T: np.generic](AbstractSweep):
         self._post_actions = post_actions
         self._get_after_set = get_after_set
 
-    def get_setpoints(self) -> npt.NDArray[T]:
+    def get_setpoints(self) -> npt.NDArray[_SweepScalarT_co]:
         return self._array
 
     @property
@@ -248,7 +256,7 @@ class TogetherSweep:
 
     """
 
-    def __init__(self, *sweeps: AbstractSweep):
+    def __init__(self, *sweeps: AbstractSweep[Any]):
         if len(sweeps) == 0:
             raise ValueError("A TogetherSweep must contain at least one sweep.")
 
@@ -265,10 +273,10 @@ class TogetherSweep:
         self._sweeps = tuple(sweeps)
 
     @property
-    def sweeps(self) -> tuple[AbstractSweep, ...]:
+    def sweeps(self) -> tuple[AbstractSweep[Any], ...]:
         return self._sweeps
 
-    def get_setpoints(self) -> Iterable:
+    def get_setpoints(self) -> Iterator[tuple[Any, ...]]:
         return zip(*(sweep.get_setpoints() for sweep in self.sweeps))
 
     @property
