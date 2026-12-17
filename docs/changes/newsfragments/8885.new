@@ -1,0 +1,4 @@
+The type aliases ``ResType``, ``ValuesType`` and ``ScalarResTypes``, which
+describe the results accepted by ``DataSaver.add_result``, can now be imported
+from ``qcodes.dataset``. Previously they were only available from the private
+``qcodes.dataset.data_set_protocol`` module.
