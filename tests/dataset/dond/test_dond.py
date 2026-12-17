@@ -2053,6 +2053,31 @@ def test_dond_get_after_set_stores_get_value(
 
 
 @pytest.mark.usefixtures("plot_close", "experiment")
+def test_dond_get_after_set_stores_get_value_for_all_inner_points() -> None:
+    n_outer = 3
+    n_inner = 4
+
+    a = GetReturnsCountParameter("a", initial_value=0)
+    b = TrackingParameter("b", initial_value=0)
+    c = TrackingParameter("c", initial_value=0)
+    a.reset_count()
+
+    ds, _, _ = dond(
+        LinSweep(a, -10, -20, n_outer, get_after_set=True),
+        LinSweep(b, 0, 1, n_inner),
+        c,
+    )
+    assert isinstance(ds, DataSetProtocol)
+    # the value read back after setting the outer parameter is stored for
+    # every inner point, not only for the first one
+    np.testing.assert_array_equal(
+        ds.get_parameter_data()["c"]["a"],
+        np.repeat(np.arange(1, n_outer + 1), n_inner).reshape(n_outer, n_inner),
+    )
+    assert a.get_count == n_outer
+
+
+@pytest.mark.usefixtures("plot_close", "experiment")
 def test_dond_return_type(
     _param_set: Parameter[float | None], _param: Parameter[int]
 ) -> None:
