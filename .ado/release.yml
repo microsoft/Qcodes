@@ -1,0 +1,148 @@
+# Builds QCoDeS and publishes it to PyPI via ESRP Release.
+#
+# Microsoft packages on PyPI must be published through ESRP Release
+# (https://aka.ms/python/publish), which is only available as an Azure DevOps
+# task. This pipeline therefore runs in Azure DevOps and replaces the GitHub
+# Actions trusted publishing workflow. Pushing a ``v*`` tag builds the sdist and
+# wheel and publishes them to PyPI.
+#
+# To validate the ESRP setup without publishing anything, queue the pipeline
+# manually with ``dryRun`` enabled. ESRP is then asked to publish the files as
+# an npm package, which fails at content validation by design.
+
+name: qcodes-$(Build.SourceBranchName)-$(BuildID)
+
+trigger:
+  branches:
+    exclude:
+      - "*"
+  tags:
+    include:
+      - v*
+
+pr: none
+
+parameters:
+  - name: dryRun
+    displayName: "Dry run: validate ESRP without publishing (expected to fail at ESRP content validation)"
+    type: boolean
+    default: false
+
+variables:
+  # Individual aliases only (ESRP does not support DLs or security groups),
+  # preferably different people for owner and approver.
+  EsrpOwners: jenielse@microsoft.com
+  EsrpApprovers: miastafe@microsoft.com
+
+resources:
+  repositories:
+    - repository: 1ESPipelineTemplates
+      type: git
+      name: 1ESPipelineTemplates/1ESPipelineTemplates
+      ref: refs/tags/release
+
+extends:
+  template: v1/1ES.Official.PipelineTemplate.yml@1ESPipelineTemplates
+  parameters:
+    sdl:
+      sourceAnalysisPool:
+        name: Azure-Pipelines-DevTools-EO
+        image: windows-2025
+        os: windows
+    stages:
+      - stage: build
+        displayName: Build
+        jobs:
+          - job: build
+            displayName: Build sdist and wheel
+            pool:
+              name: Azure-Pipelines-DevTools-EO
+              image: ubuntu-latest
+              os: linux
+            templateContext:
+              outputs:
+                - output: pipelineArtifact
+                  displayName: Upload dist
+                  targetPath: $(Build.SourcesDirectory)/dist
+                  artifactName: dist
+            steps:
+              # versioningit derives the version from the latest v* tag, so the
+              # full history including tags is needed.
+              - checkout: self
+                fetchDepth: 0
+                fetchTags: true
+
+              - task: PipAuthenticate@1
+                displayName: Pip authenticate
+                inputs:
+                  artifactFeeds: AzureQuantum/azure-quantum
+
+              # Building the sdist and wheel does not depend on the Python
+              # version, so use any Python 3 that the 1ES image provides.
+              - task: UsePythonVersion@0
+                displayName: Use Python 3
+                inputs:
+                  versionSpec: "3.x"
+                  disableDownloadFromRegistry: true
+
+              - script: python -m pip install --upgrade build twine
+                displayName: Install build tools
+
+              - script: python -m build
+                displayName: Build sdist and wheel
+
+              - script: python -m twine check --strict dist/*
+                displayName: Check sdist and wheel metadata
+
+              - bash: |
+                  set -euo pipefail
+                  ls -l dist
+                  if [[ "${BUILD_SOURCEBRANCH}" == refs/tags/v* ]]; then
+                    version="${BUILD_SOURCEBRANCHNAME#v}"
+                    if [[ ! -f "dist/qcodes-${version}.tar.gz" || ! -f "dist/qcodes-${version}-py3-none-any.whl" ]]; then
+                      echo "##vso[task.logissue type=error]Built files do not match tag ${BUILD_SOURCEBRANCHNAME}"
+                      exit 1
+                    fi
+                  fi
+                displayName: Check version matches tag
+
+      - stage: release
+        displayName: Publish to PyPI
+        dependsOn: build
+        ${{ if parameters.dryRun }}:
+          condition: succeeded()
+        ${{ else }}:
+          condition: and(succeeded(), startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
+        jobs:
+          - job: release
+            displayName: Publish via ESRP Release
+            pool:
+              name: Azure-Pipelines-DevTools-EO
+              image: ubuntu-latest
+              os: linux
+            templateContext:
+              type: releaseJob
+              isProduction: true
+              inputs:
+                - input: pipelineArtifact
+                  artifactName: dist
+                  targetPath: $(Pipeline.Workspace)/dist
+            steps:
+              - task: EsrpRelease@14
+                displayName: Publish to PyPI via ESRP
+                inputs:
+                  connectedservicename: PME ESRP Azure Connection
+                  usemanagedidentity: true
+                  keyvaultname: quantum-esrp-kv
+                  signcertname: ESRPCert
+                  clientid: 832c049d-cd07-4c1c-bfa5-c07250d190cb
+                  domaintenantid: 975f013f-7f24-47e8-a7d3-abc4752bf346
+                  serviceendpointurl: https://api.esrp.microsoft.com
+                  mainpublisher: ESRPRELPACMAN
+                  intent: PackageDistribution
+                  contenttype: ${{ iif(parameters.dryRun, 'NPM', 'PyPi') }}
+                  contentsource: Folder
+                  folderlocation: $(Pipeline.Workspace)/dist
+                  waitforreleasecompletion: true
+                  owners: $(EsrpOwners)
+                  approvers: $(EsrpApprovers)

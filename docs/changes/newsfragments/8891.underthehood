@@ -1,0 +1,3 @@
+QCoDeS is now published to PyPI by an Azure DevOps pipeline that uploads through ESRP Release, as
+Microsoft requires for its packages, instead of by a GitHub Actions workflow using trusted
+publishing. Pushing a ``v*`` tag still starts a release.
