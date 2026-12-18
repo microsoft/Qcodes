@@ -21,8 +21,6 @@ beautifulsoup4==4.15.0
     # via
     #   furo
     #   nbconvert
-bleach==6.4.0
-    # via nbconvert
 broadbean==0.15.0
     # via
     #   qcodes (pyproject.toml)
@@ -191,7 +189,9 @@ mistune==3.4.0
 mypy==2.4.1
     # via qcodes (pyproject.toml)
 mypy-extensions==1.2.0
-    # via mypy
+    # via
+    #   librt
+    #   mypy
 nbclient==0.11.0
     # via nbconvert
 nbconvert==7.18.0
@@ -365,6 +365,8 @@ schema==0.7.8
     # via broadbean
 scipy==1.18.1
     # via qcodes (pyproject.toml)
+six==1.17.0
+    # via hickle
 snowballstemmer==3.2.1
     # via sphinx
 sortedcontainers==2.4.0
@@ -411,8 +413,6 @@ tabulate==0.10.0
     # via
     #   qcodes (pyproject.toml)
     #   qcodes
-tinycss2==1.5.1
-    # via bleach
 toolz==1.2.0
     # via
     #   dask
@@ -441,6 +441,8 @@ traitlets==5.16.1
     #   nbconvert
     #   nbformat
     #   nbsphinx
+turbohtml==1.16.5
+    # via nbconvert
 types-jsonschema==4.26.0.20261006
     # via qcodes (pyproject.toml)
 types-networkx==3.6.1.20261204
@@ -487,10 +489,6 @@ versioningit==3.3.0
     #   qcodes-loop
 wcwidth==0.9.6
     # via prompt-toolkit
-webencodings==0.5.1
-    # via
-    #   bleach
-    #   tinycss2
 websockets==17.4
     # via
     #   qcodes (pyproject.toml)
