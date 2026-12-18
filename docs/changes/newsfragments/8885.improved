@@ -1,0 +1,9 @@
+The types of the sweeps used with :func:`.dond` and of the values passed to
+``DataSaver.add_result`` are now fully known to type checkers.
+:class:`.AbstractSweep` defaults its scalar type to ``Any``, :class:`.ArraySweep`
+is generic in the scalar type of its setpoints, and :class:`.TogetherSweep`
+types the sweeps it combines. Previously the signature of :func:`.dond`, an
+:class:`.ArraySweep` created from a list, the ``sweeps`` of a
+:class:`.TogetherSweep`, ``DataSaver.add_result`` and
+``DataSetProtocol.get_parameter_data`` contained unknown types, which code
+checked with pyright in strict mode had to cast or ignore.

@@ -17,7 +17,13 @@ from .data_set import (
     new_data_set,
 )
 from .data_set_in_memory import load_from_file, load_from_netcdf
-from .data_set_protocol import DataSetProtocol, DataSetType
+from .data_set_protocol import (
+    DataSetProtocol,
+    DataSetType,
+    ResType,
+    ScalarResTypes,
+    ValuesType,
+)
 from .database_extract_runs import (
     export_datasets_and_create_metadata_db,
     extract_runs_into_db,
@@ -87,12 +93,15 @@ __all__ = [
     "Measurement",
     "ParamSpec",
     "ParamSpecTree",
+    "ResType",
     "RunDescriber",
     "RunOverviewDict",
     "SQLiteSettings",
+    "ScalarResTypes",
     "SequentialParamsCaller",
     "ThreadPoolParamsCaller",
     "TogetherSweep",
+    "ValuesType",
     "call_params_threaded",
     "cleanup_datasets",
     "close_all_connections",

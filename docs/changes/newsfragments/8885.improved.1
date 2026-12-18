@@ -1,0 +1,4 @@
+:func:`.dond` now records the value read back from a sweep parameter with
+``get_after_set=True`` for every point of the sweeps inside it. Previously, for
+any sweep other than the innermost one, the read back value was only recorded
+for the first inner point and the nominal setpoint for all following points.
