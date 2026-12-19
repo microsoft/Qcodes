@@ -405,11 +405,17 @@ class BaseDataSet(DataSetProtocol, Protocol):
             file_name = self._export_file_name(
                 prefix=prefix, export_type=DataExportType.NETCDF
             )
+            self._warn_if_export_overwrites_another_file(
+                path / file_name, DataExportType.NETCDF
+            )
             export_path = Path(self._export_as_netcdf(path=path, file_name=file_name))
 
         elif DataExportType.CSV == export_type:
             file_name = self._export_file_name(
                 prefix=prefix, export_type=DataExportType.CSV
+            )
+            self._warn_if_export_overwrites_another_file(
+                path / file_name, DataExportType.CSV
             )
             export_path = Path(self._export_as_csv(path=path, file_name=file_name))
 
@@ -425,6 +431,35 @@ class BaseDataSet(DataSetProtocol, Protocol):
                 LOG.exception("Exception during export callback function")
 
         return export_path
+
+    def _warn_if_export_overwrites_another_file(
+        self, file_path: Path, export_type: DataExportType
+    ) -> None:
+        """
+        Warn if exporting to ``file_path`` would overwrite a file that was not
+        exported from this dataset, e.g. a file exported from a run with the
+        same run id in another database when the export name elements do not
+        include the GUID. Re-exporting the same dataset to the same file is
+        not considered a collision.
+        """
+        if not file_path.exists():
+            return
+        previous_export = self.export_info.export_paths.get(export_type.value)
+        if (
+            previous_export is not None
+            and Path(previous_export).resolve() == file_path.resolve()
+        ):
+            return
+        warnings.warn(
+            f"Exporting dataset with GUID {self.guid} overwrites the existing "
+            f"file {file_path}, which was not exported from this dataset. "
+            "This can happen when datasets from different databases share a "
+            "run id and the export name elements "
+            f"({get_data_export_name_elements()}) do not uniquely identify "
+            "the dataset. Include 'guid' in the export name elements to avoid "
+            "this.",
+            stacklevel=2,
+        )
 
     def _export_file_name(self, prefix: str, export_type: DataExportType) -> str:
         """Get export file name"""

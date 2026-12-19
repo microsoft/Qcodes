@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import warnings
 from math import prod
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -775,6 +776,51 @@ def test_export_from_config_set_name_elements(
     assert os.listdir(path) == [
         f"qcodes_{mock_dataset.captured_run_id}_{mock_dataset.guid}_{mock_dataset.exp_name}_{mock_dataset.sample_name}_{mock_dataset.name}.csv"
     ]
+
+
+@pytest.mark.parametrize("export_type", ["csv", "netcdf"])
+def test_export_warns_when_overwriting_file_from_another_dataset(
+    tmp_path_factory: TempPathFactory,
+    mock_dataset: DataSet,
+    mocker: MockerFixture,
+    export_type: str,
+) -> None:
+    export_dir = tmp_path_factory.mktemp("export")
+    # Without the GUID in the name, a run with the same run id from another
+    # database exports to the same file name (GH #8879).
+    mock_name_elements = mocker.patch(
+        "qcodes.dataset.data_set_protocol.get_data_export_name_elements"
+    )
+    mock_name_elements.return_value = ["captured_run_id"]
+    extension = "csv" if export_type == "csv" else "nc"
+    existing_file = export_dir / f"qcodes_{mock_dataset.captured_run_id}.{extension}"
+    existing_file.write_text("exported from a dataset in another database")
+
+    with pytest.warns(UserWarning, match="which was not exported from this dataset"):
+        mock_dataset.export(export_type=export_type, path=export_dir, prefix="qcodes_")
+
+    assert os.listdir(export_dir) == [existing_file.name]
+
+
+@pytest.mark.parametrize("export_type", ["csv", "netcdf"])
+def test_reexport_of_same_dataset_does_not_warn(
+    tmp_path_factory: TempPathFactory,
+    mock_dataset: DataSet,
+    mocker: MockerFixture,
+    export_type: str,
+) -> None:
+    export_dir = tmp_path_factory.mktemp("export")
+    mock_name_elements = mocker.patch(
+        "qcodes.dataset.data_set_protocol.get_data_export_name_elements"
+    )
+    mock_name_elements.return_value = ["captured_run_id"]
+
+    mock_dataset.export(export_type=export_type, path=export_dir, prefix="qcodes_")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mock_dataset.export(export_type=export_type, path=export_dir, prefix="qcodes_")
+
+    assert len(os.listdir(export_dir)) == 1
 
 
 def test_same_setpoint_warning_for_df_two_params_with_different_setpoints(

@@ -1,0 +1,2 @@
+The loop 2 ``output_range`` of the Lake Shore Model 325 now returns ``"On"`` instead of ``"Low (2.5W)"`` when the heater is on,
+since loop 2 is a single range output. Setting it to ``"Low (2.5W)"`` still works but is deprecated and emits a ``QCoDeSDeprecationWarning``; use ``"On"`` instead.
