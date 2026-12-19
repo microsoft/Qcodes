@@ -13,7 +13,8 @@ devices:
 
     properties:
       sense_function:
-        default: "\"VOLT:DC\""
+        # firmware 1.7.18a answers without quotes; a set stores them
+        default: "VOLT:DC"
         getter:
           q: ":SENSe:FUNCtion?"
           r: "{}"
@@ -54,8 +55,24 @@ devices:
         specs:
           type: int
 
+      nplc_ac_voltage:
+        default: 1
+        getter:
+          q: ":SENSe:VOLTage:AC:NPLCycles?"
+          r: "{}"
+        setter:
+          q: ":SENSe:VOLTage:AC:NPLCycles {}"
+
+      range_ac_current:
+        default: 3
+        getter:
+          q: ":SENSe:CURRent:AC:RANGe?"
+          r: "{}"
+        setter:
+          q: ":SENSe:CURRent:AC:RANGe {}"
+
       digitize_function:
-        default: "\"VOLT\""
+        default: "VOLT"
         getter:
           q: ":DIGitize:FUNCtion?"
           r: "{}"

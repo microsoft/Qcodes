@@ -220,6 +220,9 @@ class Keithley7510Buffer(InstrumentChannel["Keithley7510"]):
             stop=self.setpoints_stop,
             n_points=self.n_pts,
             vals=Arrays(shape=(self.n_pts.get_latest,)),
+            # setpoints_start and setpoints_stop have no source until
+            # set_setpoints() or the first data read
+            snapshot_value=False,
         )
         """Parameter setpoints"""
 
@@ -409,6 +412,18 @@ class Keithley7510Buffer(InstrumentChannel["Keithley7510"]):
             self.write(f":TRACe:DELete '{self.short_name}'")
 
 
+def _unquote(reply: str) -> str:
+    """
+    Remove the quotes around a function name.
+
+    Firmware 1.7.18a answers ``:SENSe:FUNCtion?`` without quotes. The driver
+    expected them before, as in ``"VOLT:DC"``, and its example notebook reads
+    the function that way on firmware 1.6.7d. ``function_modes`` keeps the
+    quotes, which the instrument requires when the function is set.
+    """
+    return reply.strip().strip('"')
+
+
 class _FunctionMode(TypedDict):
     name: str
     unit: str
@@ -449,6 +464,13 @@ class Keithley7510Sense(InstrumentChannel["Keithley7510"]):
         },
     }
 
+    # What the instrument calls a function in its commands, where that differs
+    # from the driver's name for it: "Avoltage" is sent as "VOLTage:AC".
+    _headers: ClassVar[dict[str, str]] = {
+        "Avoltage": "VOLTage:AC",
+        "Acurrent": "CURRent:AC",
+    }
+
     def __init__(
         self,
         parent: "Keithley7510",
@@ -481,6 +503,7 @@ class Keithley7510Sense(InstrumentChannel["Keithley7510"]):
         super().__init__(parent, name, **kwargs)
 
         self._proper_function = proper_function
+        self._header = self._headers.get(proper_function, proper_function)
         range_vals = self.function_modes[self._proper_function]["range_vals"]
         unit = self.function_modes[self._proper_function]["unit"]
 
@@ -493,12 +516,14 @@ class Keithley7510Sense(InstrumentChannel["Keithley7510"]):
             unit=unit,
             docstring="Make measurements, place them in a reading buffer, and "
             "return the last reading.",
+            # a reading in a snapshot adds to the buffer
+            snapshot_value=False,
         )
 
         self.auto_range: Parameter[bool, Self] = self.add_parameter(
             "auto_range",
-            get_cmd=f":SENSe:{self._proper_function}:RANGe:AUTO?",
-            set_cmd=f":SENSe:{self._proper_function}:RANGe:AUTO {{}}",
+            get_cmd=f":SENSe:{self._header}:RANGe:AUTO?",
+            set_cmd=f":SENSe:{self._header}:RANGe:AUTO {{}}",
             val_mapping=create_on_off_val_mapping(on_val="1", off_val="0"),
             docstring="Determine if the measurement range is set manually or "
             "automatically for the selected measure function.",
@@ -507,8 +532,8 @@ class Keithley7510Sense(InstrumentChannel["Keithley7510"]):
 
         self.range: Parameter[float, Self] = self.add_parameter(
             "range",
-            get_cmd=f":SENSe:{self._proper_function}:RANGe?",
-            set_cmd=f":SENSe:{self._proper_function}:RANGe {{}}",
+            get_cmd=f":SENSe:{self._header}:RANGe?",
+            set_cmd=f":SENSe:{self._header}:RANGe {{}}",
             vals=range_vals,
             get_parser=float,
             unit=unit,
@@ -518,8 +543,8 @@ class Keithley7510Sense(InstrumentChannel["Keithley7510"]):
 
         self.nplc: Parameter[float, Self] = self.add_parameter(
             "nplc",
-            get_cmd=f":SENSe:{self._proper_function}:NPLCycles?",
-            set_cmd=f":SENSe:{self._proper_function}:NPLCycles {{}}",
+            get_cmd=f":SENSe:{self._header}:NPLCycles?",
+            set_cmd=f":SENSe:{self._header}:NPLCycles {{}}",
             vals=Numbers(0.01, 10),
             get_parser=float,
             docstring="Set the time that the input signal is measured for the "
@@ -529,8 +554,8 @@ class Keithley7510Sense(InstrumentChannel["Keithley7510"]):
 
         self.auto_delay: Parameter[bool, Self] = self.add_parameter(
             "auto_delay",
-            get_cmd=f":SENSe:{self._proper_function}:DELay:AUTO?",
-            set_cmd=f":SENSe:{self._proper_function}:DELay:AUTO {{}}",
+            get_cmd=f":SENSe:{self._header}:DELay:AUTO?",
+            set_cmd=f":SENSe:{self._header}:DELay:AUTO {{}}",
             val_mapping=create_on_off_val_mapping(on_val="ON", off_val="OFF"),
             docstring="Enable or disable the automatic delay that occurs "
             "before each measurement.",
@@ -541,10 +566,12 @@ class Keithley7510Sense(InstrumentChannel["Keithley7510"]):
             "user_number",
             get_cmd=None,
             set_cmd=None,
+            initial_value=1,
             vals=Ints(1, 5),
-            docstring="Set the user number for user-defined delay.",
+            docstring="Set the user number for user-defined delay, 1 to 5. "
+            "Starts at 1.",
         )
-        """Set the user number for user-defined delay."""
+        """Set the user number for user-defined delay, 1 to 5. Starts at 1."""
 
         self.user_delay: Parameter[float, Self] = self.add_parameter(
             "user_delay",
@@ -558,8 +585,8 @@ class Keithley7510Sense(InstrumentChannel["Keithley7510"]):
 
         self.auto_zero: Parameter[bool, Self] = self.add_parameter(
             "auto_zero",
-            get_cmd=f":SENSe:{self._proper_function}:AZERo?",
-            set_cmd=f":SENSe:{self._proper_function}:AZERo {{}}",
+            get_cmd=f":SENSe:{self._header}:AZERo?",
+            set_cmd=f":SENSe:{self._header}:AZERo {{}}",
             val_mapping=create_on_off_val_mapping(on_val="1", off_val="0"),
             docstring="Enable or disable automatic updates to the internal "
             "reference measurements (autozero) of the instrument.",
@@ -568,8 +595,8 @@ class Keithley7510Sense(InstrumentChannel["Keithley7510"]):
 
         self.average: Parameter[bool, Self] = self.add_parameter(
             "average",
-            get_cmd=f":SENSe:{self._proper_function}:AVERage?",
-            set_cmd=f":SENSe:{self._proper_function}:AVERage {{}}",
+            get_cmd=f":SENSe:{self._header}:AVERage?",
+            set_cmd=f":SENSe:{self._header}:AVERage {{}}",
             val_mapping=create_on_off_val_mapping(on_val="1", off_val="0"),
             docstring="Enable or disable the averaging filter for measurements "
             "of the selected function.",
@@ -578,8 +605,8 @@ class Keithley7510Sense(InstrumentChannel["Keithley7510"]):
 
         self.average_count: Parameter[int, Self] = self.add_parameter(
             "average_count",
-            get_cmd=f":SENSe:{self._proper_function}:AVERage:COUNt?",
-            set_cmd=f":SENSe:{self._proper_function}:AVERage:COUNt {{}}",
+            get_cmd=f":SENSe:{self._header}:AVERage:COUNt?",
+            set_cmd=f":SENSe:{self._header}:AVERage:COUNt {{}}",
             get_parser=int,
             # accept whole-number floats such as 10.0 but send them as int
             vals=PermissiveInts(1, 100),
@@ -591,8 +618,8 @@ class Keithley7510Sense(InstrumentChannel["Keithley7510"]):
 
         self.average_type: Parameter[str, Self] = self.add_parameter(
             "average_type",
-            get_cmd=f":SENSe:{self._proper_function}:AVERage:TCONtrol?",
-            set_cmd=f":SENSe:{self._proper_function}:AVERage:TCONtrol {{}}",
+            get_cmd=f":SENSe:{self._header}:AVERage:TCONtrol?",
+            set_cmd=f":SENSe:{self._header}:AVERage:TCONtrol {{}}",
             vals=Enum("REP", "rep", "MOV", "mov"),
             docstring="Set the type of averaging filter that is used for the "
             "selected measure function when the measurement filter "
@@ -601,13 +628,11 @@ class Keithley7510Sense(InstrumentChannel["Keithley7510"]):
         """Set the type of averaging filter that is used for the selected measure function when the measurement filter is enabled."""
 
     def _get_user_delay(self) -> float:
-        get_cmd = f":SENSe:{self._proper_function}:DELay:USER{self.user_number()}?"
+        get_cmd = f":SENSe:{self._header}:DELay:USER{self.user_number()}?"
         return float(self.ask(get_cmd))
 
     def _set_user_delay(self, value: float) -> None:
-        set_cmd = (
-            f":SENSe:{self._proper_function}:DELay:USER{self.user_number()} {value}"
-        )
+        set_cmd = f":SENSe:{self._header}:DELay:USER{self.user_number()} {value}"
         self.write(set_cmd)
 
     def _measure(self) -> float | str:
@@ -662,6 +687,9 @@ class Keithley7510DigitizeSense(InstrumentChannel["Keithley7510"]):
             unit=unit,
             docstring="Make measurements, place them in a reading buffer, and "
             "return the last reading.",
+            # a snapshot takes no reading; while a measure function is active,
+            # the instrument refuses one (error 2801) and the query times out
+            snapshot_value=False,
         )
 
         self.range: Parameter[float, Self] = self.add_parameter(
@@ -713,6 +741,8 @@ class Keithley7510DigitizeSense(InstrumentChannel["Keithley7510"]):
             set_cmd="SENSe:DIGitize:COUNt {}",
             get_parser=int,
             vals=Ints(1, 55000000),
+            # refused while a measure function is active (error 2800)
+            snapshot_get=False,
             docstring="Set the number of measurements to digitize when a "
             "measurement is requested",
         )
@@ -749,27 +779,44 @@ class Keithley7510(VisaInstrument):
 
         self.sense_function: Parameter[str, Self] = self.add_parameter(
             "sense_function",
-            set_cmd=":SENSe:FUNCtion {}",
+            set_cmd=self._set_sense_function,
             get_cmd=":SENSe:FUNCtion?",
+            get_parser=_unquote,
             val_mapping={
-                key: value["name"]
-                for key, value in Keithley7510Sense.function_modes.items()
+                **{
+                    key: _unquote(value["name"])
+                    for key, value in Keithley7510Sense.function_modes.items()
+                },
+                "None": "NONE",
             },
-            docstring="Add sense functions listed in the function modes.",
+            docstring="Add sense functions listed in the function modes. "
+            "Reads 'None' while a digitize function is active.",
         )
-        """Add sense functions listed in the function modes."""
+        """Add sense functions listed in the function modes. Reads 'None' while a digitize function is active."""
+        # 'None' can only be read: the instrument refuses NONE (error 2809),
+        # and selecting a digitize function leaves the measure function.
+        # Set here, since add_parameter takes vals from val_mapping if given
+        self.sense_function.vals = Enum(*Keithley7510Sense.function_modes.keys())
 
         self.digi_sense_function: Parameter[str, Self] = self.add_parameter(
             "digi_sense_function",
-            set_cmd=":DIGitize:FUNCtion {}",
+            set_cmd=self._set_digi_sense_function,
             get_cmd=":DIGitize:FUNCtion?",
+            get_parser=_unquote,
             val_mapping={
-                key: value["name"]
+                key: _unquote(value["name"])
                 for key, value in Keithley7510DigitizeSense.function_modes.items()
             },
-            docstring="Make readings using the active digitize function.",
+            docstring="Make readings using the active digitize function. "
+            "Reads 'None' while a measure function is active.",
         )
-        """Make readings using the active digitize function."""
+        """Make readings using the active digitize function. Reads 'None' while a measure function is active."""
+        # 'None' can only be read: the instrument refuses NONE (error 2835),
+        # and selecting a measure function leaves the digitize function.
+        # Set here, since add_parameter takes vals from val_mapping if given
+        self.digi_sense_function.vals = Enum(
+            *(key for key in Keithley7510DigitizeSense.function_modes if key != "None")
+        )
 
         self.buffer_name: Parameter[str, Self] = self.add_parameter(
             "buffer_name",
@@ -808,6 +855,8 @@ class Keithley7510(VisaInstrument):
             get_cmd=":TRIGger:DIGitize:STIMulus?",
             set_cmd=":TRIGger:DIGitize:STIMulus {}",
             vals=Enum("EXT", "external", "NONE"),
+            # refused while a measure function is active (error 2800)
+            snapshot_get=False,
             docstring="Set the instrument to digitize a measurement the next "
             "time it detects the specified trigger event.",
         )
@@ -816,6 +865,8 @@ class Keithley7510(VisaInstrument):
         self.system_errors: Parameter[str, Self] = self.add_parameter(
             "system_errors",
             get_cmd=":SYSTem:ERRor?",
+            # a read removes the error from the event log
+            snapshot_value=False,
             docstring="Return the oldest unread error message from the event "
             "log and removes it from the log.",
         )
@@ -828,6 +879,9 @@ class Keithley7510(VisaInstrument):
             )
 
         for proper_sense_function in Keithley7510DigitizeSense.function_modes:
+            # 'None' is no function, so it has no settings to query
+            if proper_sense_function == "None":
+                continue
             self.add_submodule(
                 f"_digi_sense_{proper_sense_function}",
                 Keithley7510DigitizeSense(self, "digi_sense", proper_sense_function),
@@ -837,6 +891,16 @@ class Keithley7510(VisaInstrument):
         self.buffer(name=self.buffer_name())
         self.connect_message()
 
+    def _set_sense_function(self, function: str) -> None:
+        self.write(f':SENSe:FUNCtion "{function}"')
+        # selecting a measure function leaves the digitize function
+        self.digi_sense_function.cache.invalidate()
+
+    def _set_digi_sense_function(self, function: str) -> None:
+        self.write(f':DIGitize:FUNCtion "{function}"')
+        # selecting a digitize function leaves the measure function
+        self.sense_function.cache.invalidate()
+
     @property
     def sense(self) -> Keithley7510Sense:
         """
@@ -844,7 +908,15 @@ class Keithley7510(VisaInstrument):
 
         Return the correct source module based on the sense function.
         """
-        sense_function = self.sense_function.get_latest() or self.sense_function()
+        sense_function = self.sense_function.get_latest()
+        if sense_function in (None, "None"):
+            # reset() and the front panel can end digitizing unnoticed
+            sense_function = self.sense_function()
+        if sense_function == "None":
+            raise AttributeError(
+                "A digitize function is active: use 'sense_function()' to "
+                "select a measure function first"
+            )
         submodule = self.submodules[f"_sense_{sense_function}"]
         return cast("Keithley7510Sense", submodule)
 
