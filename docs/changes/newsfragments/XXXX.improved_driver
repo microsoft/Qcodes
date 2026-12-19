@@ -1,0 +1,1 @@
+The ``sync`` parameter of the QDev QDac channels is now annotated as an ``int`` parameter, matching the sync output number it returns.
