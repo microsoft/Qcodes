@@ -18,6 +18,7 @@ from typing import (
 import numpy as np
 import numpy.typing as npt
 
+import qcodes
 from qcodes.dataset.descriptions.dependencies import InterDependencies_
 from qcodes.dataset.descriptions.param_spec import ParamSpec
 from qcodes.dataset.export_config import (
@@ -52,9 +53,10 @@ _EXPORT_CALLBACKS = set(entry_points(group="qcodes.dataset.on_export"))
 type ScalarResTypes = str | complex | np.integer | np.floating | np.complexfloating
 type ValuesType = (
     ScalarResTypes
-    | npt.NDArray
+    | npt.NDArray[Any]
     | Sequence[ScalarResTypes]
     | Sequence[Sequence[ScalarResTypes]]
+    | Sequence[npt.NDArray[Any]]
 )
 type ResType = "tuple[ParameterBase | str, ValuesType]"
 type SetpointsType = "Sequence[str | ParameterBase]"
@@ -65,7 +67,7 @@ type SPECS = list[ParamSpec]
 # the DataSet constructor for a while, then deprecate SPECS and finally remove
 # the ParamSpec class
 type SpecsOrInterDeps = SPECS | InterDependencies_
-type ParameterData = dict[str, dict[str, npt.NDArray]]
+type ParameterData = dict[str, dict[str, npt.NDArray[Any]]]
 
 LOG = logging.getLogger(__name__)
 
@@ -168,6 +170,9 @@ class DataSetProtocol(Protocol):
     @property
     def _snapshot_raw(self) -> str | None: ...
 
+    @property
+    def snapshot_raw(self) -> str | None: ...
+
     def add_metadata(self, tag: str, metadata: Any) -> None: ...
 
     @property
@@ -204,7 +209,7 @@ class DataSetProtocol(Protocol):
 
     def get_parameter_data(
         self,
-        *params: str | ParamSpec | ParameterBase,
+        *params: str | ParamSpecBase | ParameterBase,
         start: int | None = None,
         end: int | None = None,
         callback: Callable[[float], None] | None = None,
@@ -432,7 +437,11 @@ class BaseDataSet(DataSetProtocol, Protocol):
         """Export data as netcdf to a given path with file prefix"""
         file_path = path / file_name
         xarr_dataset = self.to_xarray_dataset()
-        xarray_to_h5netcdf_with_complex_numbers(xarr_dataset, file_path)
+        xarray_to_h5netcdf_with_complex_numbers(
+            xarr_dataset,
+            file_path,
+            snapshot_in_group=qcodes.config.dataset.export_netcdf_snapshot_in_group,
+        )
         return file_path
 
     def _export_as_csv(self, path: Path, file_name: str) -> Path:
@@ -467,11 +476,11 @@ class BaseDataSet(DataSetProtocol, Protocol):
                 )
 
     @staticmethod
-    def _validate_parameters(*params: str | ParamSpec | ParameterBase) -> list[str]:
+    def _validate_parameters(*params: str | ParamSpecBase | ParameterBase) -> list[str]:
         """
         Validate that the provided parameters have a name and return those
         names as a list.
-        The Parameters may be a mix of strings, ParamSpecs or ordinary
+        The Parameters may be a mix of strings, ParamSpecBase objects or ordinary
         QCoDeS parameters.
         """
 

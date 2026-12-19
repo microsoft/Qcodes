@@ -19,6 +19,7 @@ import pytest
 from pytest import FixtureRequest
 
 from qcodes.instrument import (
+    ChannelTuple,
     Instrument,
     InstrumentBase,
     InstrumentChannel,
@@ -27,6 +28,7 @@ from qcodes.instrument import (
     find_or_create_instrument,
 )
 from qcodes.instrument import instrument as instrument_module
+from qcodes.instrument import instrument_base as instrument_base_module
 from qcodes.instrument_drivers.mock_instruments import (
     DummyBase,
     DummyChannelInstrument,
@@ -36,8 +38,8 @@ from qcodes.instrument_drivers.mock_instruments import (
     MockParabola,
 )
 from qcodes.metadatable import Metadatable
-from qcodes.parameters import Function, Parameter
-from qcodes.utils import strip_attrs
+from qcodes.parameters import Function, ManualParameter, Parameter
+from qcodes.utils import QCoDeSDeprecationWarning, strip_attrs
 
 if TYPE_CHECKING:
     from abc import ABCMeta
@@ -222,11 +224,29 @@ def test_parameter_property(testdummy: DummyInstrument) -> None:
     # since this is added dynamically we cannot know the type statically
     assert_type(testdummy.dac1, Any)
     # this is an assigned attribute so we know it statically
-    assert_type(testdummy.fixed_parameter, Parameter)
+    assert_type(testdummy.fixed_parameter, Parameter[Any, Any])
 
     assert testdummy.fixed_parameter.get() == 5
     testdummy.fixed_parameter.set(10)
     assert testdummy.fixed_parameter.get() == 10
+
+
+def test_add_parameter_return_type(testdummy: DummyInstrument) -> None:
+    default_param = testdummy.add_parameter("default_param", get_cmd=None)
+    assert_type(default_param, Parameter[Any, Any])
+    assert type(default_param) is Parameter
+
+    manual_param = testdummy.add_parameter(
+        "manual_param", parameter_class=ManualParameter
+    )
+    assert_type(manual_param, ManualParameter)
+    assert isinstance(manual_param, ManualParameter)
+
+
+def test_tparameter_deprecated() -> None:
+    with pytest.warns(QCoDeSDeprecationWarning, match="TParameter"):
+        tparameter = instrument_base_module.TParameter  # pyright: ignore[reportAttributeAccessIssue]
+    assert tparameter.__name__ == "TParameter"
 
 
 def test_attr_access_channels(testdummychannelinstr: DummyChannelInstrument) -> None:
@@ -660,6 +680,94 @@ def test_closing_instrument_again_keeps_new_instrument_with_same_name() -> None:
 
     assert Instrument.find_instrument("dummy") is new_dummy
     new_dummy.close()
+
+
+def test_names_are_resolved_after_close(
+    testdummychannelinstr: DummyChannelInstrument,
+) -> None:
+    """
+    Closing an instrument strips its attributes and those of its modules,
+    including the cached ``full_name``. The names should still be correct
+    afterwards, since they are recomputed from the attributes that are kept.
+    """
+    channel = testdummychannelinstr.channels[0]
+    parameter = channel.temperature
+    assert testdummychannelinstr.full_name == "testdummy"
+    assert channel.full_name == "testdummy_ChanA"
+    assert parameter.full_name == "testdummy_ChanA_temperature"
+    assert vars(channel)["_cached_full_name"] == "testdummy_ChanA"
+
+    testdummychannelinstr.close()
+
+    assert "_cached_full_name" not in vars(testdummychannelinstr)
+    assert "_cached_full_name" not in vars(channel)
+    assert testdummychannelinstr.full_name == "testdummy"
+    assert channel.full_name == "testdummy_ChanA"
+    assert channel.name == "testdummy_ChanA"
+    assert parameter.full_name == "testdummy_ChanA_temperature"
+
+
+class _ModuleWithDynamicShortName(InstrumentModule):
+    """
+    A module whose name changes after its parameters and submodules have
+    been created, by overriding ``short_name``.
+    """
+
+    def __init__(self, parent: InstrumentBase, name: str) -> None:
+        self.suffix = "_init"
+        super().__init__(parent, name)
+        self.add_parameter("param", get_cmd=None, set_cmd=None)
+        self.add_submodule("sub", InstrumentModule(self, "sub"))
+        self.add_submodule("channels", ChannelTuple(self, "channels", InstrumentModule))
+        self.suffix = ""
+
+    @property
+    def short_name(self) -> str:
+        return self._short_name + self.suffix
+
+
+class _ModuleWithDynamicNameParts(_ModuleWithDynamicShortName):
+    """
+    A module whose name changes after its parameters and submodules have
+    been created, by overriding ``name_parts``.
+    """
+
+    @property
+    def short_name(self) -> str:
+        return self._short_name
+
+    @property
+    def name_parts(self) -> list[str]:
+        return [*self._parent.name_parts, self.short_name + self.suffix]
+
+
+@pytest.mark.parametrize(
+    "module_class", [_ModuleWithDynamicShortName, _ModuleWithDynamicNameParts]
+)
+def test_full_name_is_not_cached_if_naming_is_overridden(
+    module_class: type[_ModuleWithDynamicShortName], request: FixtureRequest
+) -> None:
+    instrument = Instrument("instr")
+    request.addfinalizer(instrument.close)
+    module = instrument.add_submodule("module", module_class(instrument, "module"))
+    parameter = module.parameters["param"]
+    submodule = module.submodules["sub"]
+    channels = module.submodules["channels"]
+
+    assert module.full_name == "instr_module"
+    assert parameter.full_name == "instr_module_param"
+    assert submodule.full_name == "instr_module_sub"
+    assert channels.full_name == "instr_module_channels"
+
+    module.suffix = "_renamed"
+
+    assert module.full_name == "instr_module_renamed"
+    assert module.name == "instr_module_renamed"
+    assert parameter.full_name == "instr_module_renamed_param"
+    assert submodule.full_name == "instr_module_renamed_sub"
+    assert channels.full_name == "instr_module_renamed_channels"
+    assert instrument.full_name == "instr"
+    assert "_cached_full_name" in vars(instrument)
 
 
 def test_instrument_metadata(request: FixtureRequest) -> None:

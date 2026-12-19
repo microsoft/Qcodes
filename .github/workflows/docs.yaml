@@ -43,7 +43,7 @@ jobs:
       SPHINX_OPTS: "-v -j 2"
     steps:
     - name: Harden Runner
-      uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
       with:
         egress-policy: audit
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,6 +51,7 @@ jobs:
         # we need full history with tags for the version number
         fetch-depth: '0'
     - name: set-sphinx-opts
+      shell: bash
       run: |
         echo "SPHINX_OPTS=-W -v --keep-going -j 2" >> $GITHUB_ENV
       if: ${{ fromJSON(env.SPHINX_WARNINGS_AS_ERROR) }}
@@ -64,11 +65,25 @@ jobs:
       run: |
         for ($attempt = 1; $attempt -le 5; $attempt++) {
           choco install pandoc --yes --no-progress
-          if ($LASTEXITCODE -in 0, 1641, 3010) {
-            exit 0
+          $installExitCode = $LASTEXITCODE
+          $verification = "Pandoc verification skipped because installation failed."
+          if ($installExitCode -in 0, 1641, 3010) {
+            $env:Path = "$env:Path;$([Environment]::GetEnvironmentVariable('Path', 'Machine'));$([Environment]::GetEnvironmentVariable('Path', 'User'))"
+            $pandoc = Get-Command pandoc -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            $verification = "Pandoc executable not found on PATH."
+            if ($null -ne $pandoc) {
+              & $pandoc.Source --version
+              $pandocExitCode = $LASTEXITCODE
+              if ($pandocExitCode -eq 0) {
+                Split-Path -Parent $pandoc.Source | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+                exit 0
+              }
+              $verification = "pandoc --version failed with exit code $pandocExitCode."
+            }
           }
+          Write-Warning "Pandoc attempt ${attempt}: Chocolatey exit code ${installExitCode}. $verification"
           if ($attempt -eq 5) {
-            throw "Pandoc installation failed after 5 attempts (exit code $LASTEXITCODE)."
+            throw "Pandoc installation failed after 5 attempts (Chocolatey exit code ${installExitCode}). $verification"
           }
           Start-Sleep -Seconds 1
         }
@@ -126,7 +141,7 @@ jobs:
     steps:
 
     - name: Harden Runner
-      uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
       with:
         egress-policy: audit
 

@@ -5,7 +5,8 @@ from __future__ import annotations
 import collections.abc
 import logging
 import warnings
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
+from functools import cached_property
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, overload
 
 import numpy as np
 from typing_extensions import TypedDict, TypeVar, deprecated
@@ -32,7 +33,6 @@ from qcodes.utils import QCoDeSDeprecationWarning
 log = logging.getLogger(__name__)
 
 # Cannot convert to PEP 695: uses default= which requires PEP 696 (Python 3.13+).
-TParameter = TypeVar("TParameter", bound="ParameterBase", default="Parameter")
 TSubmodule = TypeVar(
     "TSubmodule", bound="InstrumentModule | ChannelTuple", default="InstrumentModule"
 )
@@ -247,12 +247,34 @@ class InstrumentBase(MetadatableWithName, DelegateAttributes):
     def label(self, label: str) -> None:
         self._label = label
 
+    # The default overload returns Parameter[Any, Any] rather than
+    # Parameter[Any, Self], because mypy only treats an unannotated ``self`` as
+    # ``Self`` when ``Self`` appears in the method signature. Drivers annotate
+    # attributes as ``Parameter[T, Self]`` in ``__init__``, so returning
+    # ``Parameter[Any, Self]`` would require every ``__init__`` to annotate
+    # ``self: Self``. See https://github.com/python/mypy/issues/14075
+    @overload
     def add_parameter(
         self,
         name: str,
-        parameter_class: type[TParameter] | None = None,
+        parameter_class: None = None,
         **kwargs: Any,
-    ) -> TParameter:
+    ) -> Parameter[Any, Any]: ...
+
+    @overload
+    def add_parameter[T: ParameterBase](
+        self,
+        name: str,
+        parameter_class: type[T],
+        **kwargs: Any,
+    ) -> T: ...
+
+    def add_parameter(
+        self,
+        name: str,
+        parameter_class: type[ParameterBase] | None = None,
+        **kwargs: Any,
+    ) -> ParameterBase:
         """
         Bind one Parameter to this instrument.
 
@@ -286,7 +308,7 @@ class InstrumentBase(MetadatableWithName, DelegateAttributes):
 
         """
         if parameter_class is None:
-            parameter_class = cast("type[TParameter]", Parameter)
+            parameter_class = Parameter
 
         if "bind_to_instrument" not in kwargs:
             kwargs["bind_to_instrument"] = True
@@ -742,9 +764,33 @@ class InstrumentBase(MetadatableWithName, DelegateAttributes):
         Full name of the instrument.
 
         For an :class:`InstrumentModule` this includes
-        all parents separated by ``_``
+        all parents separated by ``_``.
+
+        The name is cached on first access if it is built by the default
+        implementations of :attr:`name_parts` and :attr:`short_name` of this
+        instrument and all its parents, since those only depend on attributes
+        that are set when the instrument is created. If a subclass overrides
+        either of them, the name is computed on every access.
         """
-        return "_".join(self.name_parts)
+        full_name: str | None = self.__dict__.get("_cached_full_name")
+        if full_name is None:
+            full_name = "_".join(self.name_parts)
+            if self._has_static_name:
+                self.__dict__["_cached_full_name"] = full_name
+        return full_name
+
+    @cached_property
+    def _has_static_name(self) -> bool:
+        """
+        Whether :attr:`full_name` cannot change after the instrument has
+        been created, which is the case if it is built by the default
+        implementations of :attr:`name_parts` and :attr:`short_name`.
+        """
+        cls = type(self)
+        return (
+            cls.name_parts is InstrumentBase.name_parts
+            and cls.short_name is InstrumentBase.short_name
+        )
 
     @property
     def name(self) -> str:
@@ -926,3 +972,13 @@ class InstrumentBase(MetadatableWithName, DelegateAttributes):
                 if verbose:
                     print(f"validate_status: param {k}: {value}")
                 p.validate(value)
+
+
+if not TYPE_CHECKING:
+    from qcodes.utils.deprecate import _make_deprecated_typevars_getattr
+
+    _deprecated_typevars: dict[str, TypeVar] = {
+        "TParameter": TypeVar("TParameter", bound="ParameterBase", default="Parameter"),
+    }
+
+    __getattr__ = _make_deprecated_typevars_getattr(__name__, _deprecated_typevars)

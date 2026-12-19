@@ -86,10 +86,7 @@ class _Sweeper:
         self,
     ) -> tuple[tuple[tuple[SweepVarType, ...] | SweepVarType, ...], ...]:
         sweeps = tuple(sweep.get_setpoints() for sweep in self._sweeps)
-        return cast(
-            "tuple[tuple[tuple[SweepVarType, ...] | SweepVarType, ...], ...]",
-            tuple(itertools.product(*sweeps)),
-        )
+        return tuple(itertools.product(*sweeps))
 
     def _make_single_point_setpoints_dict(self, index: int) -> dict[str, SweepVarType]:
         setpoint_dict = {}
@@ -799,13 +796,20 @@ def dond(
             ExitStack() as stack,
             params_meas_caller as call_params_meas,
         ):
+            parent_span = trace.get_current_span()
             datasavers = [
                 stack.enter_context(
-                    group.measurement_cxt.run(in_memory_cache=in_memory_cache)
+                    group.measurement_cxt.run(
+                        in_memory_cache=in_memory_cache, parent_span=parent_span
+                    )
                 )
                 for group in measurements.groups
             ]
             additional_setpoints_data = process_params_meas(additional_setpoints)
+            # The value recorded for a setpoint when it was last set, which can
+            # be the value read back after setting it, is recorded until the
+            # setpoint is set again.
+            recorded_setpoints: dict[ParameterBase, Any] = {}
             for set_events in tqdm(sweeper, disable=not show_progress):
                 LOG.debug("Processing set events: %s", set_events)
                 results: dict[ParameterBase, Any] = {}
@@ -817,8 +821,11 @@ def dond(
                         time.sleep(set_event.delay)
                         if set_event.get_after_set:
                             set_event.new_value = set_event.parameter()
+                        recorded_setpoints[set_event.parameter] = set_event.new_value
 
-                    results[set_event.parameter] = set_event.new_value
+                    results[set_event.parameter] = recorded_setpoints[
+                        set_event.parameter
+                    ]
 
                 meas_value_pair = call_params_meas()
                 for meas_param, value in meas_value_pair:

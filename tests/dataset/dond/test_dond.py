@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 from hypothesis import HealthCheck, given, settings
+from opentelemetry import trace
 from pytest import FixtureRequest, LogCaptureFixture
 
 import qcodes as qc
@@ -31,6 +32,7 @@ from qcodes.dataset import (
 )
 from qcodes.dataset.data_set import DataSet
 from qcodes.dataset.dond.do_nd import _Sweeper
+from qcodes.dataset.measurements import DataSaver
 from qcodes.instrument_drivers.mock_instruments import (
     ArraySetPointParam,
     DummyChannelInstrument,
@@ -48,6 +50,7 @@ from qcodes.validators import Arrays, Ints
 from tests.dataset.conftest import ArrayshapedParam
 
 if TYPE_CHECKING:
+    from opentelemetry.context import Context
     from pytest_mock import MockerFixture
 
     from qcodes.dataset.experiment_container import Experiment
@@ -95,6 +98,75 @@ class GetReturnsCountParameter(Parameter):
     def reset_count(self) -> None:
         self.get_count = 0
         self.set_count = 0
+
+
+@pytest.mark.parametrize("fail_entry", [True, False])
+def test_dond_measurement_span_lifecycle(
+    experiment: Experiment, mocker: MockerFixture, fail_entry: bool
+) -> None:
+    spans = [mocker.create_autospec(trace.Span, instance=True) for _ in range(2)]
+    parents: list[trace.Span] = []
+
+    def start_span(name: str, context: Context | None = None) -> trace.Span:
+        parents.append(trace.get_current_span(context))
+        return spans[len(parents) - 1]
+
+    mocker.patch(
+        "qcodes.dataset.measurements.TRACER.start_span", side_effect=start_span
+    )
+    error = RuntimeError("second entry failed")
+    enter = mocker.create_autospec(
+        lambda: None, side_effect=[None, error] if fail_entry else None
+    )
+    exit_action = mocker.create_autospec(lambda: None)
+    exiting_spans: list[trace.Span] = []
+    exit_action.side_effect = lambda: exiting_spans.append(trace.get_current_span())
+    flush = mocker.spy(DataSaver, "flush_data_to_database")
+    complete = mocker.spy(DataSet, "mark_completed")
+    shared_get = mocker.Mock(return_value=1)
+    shared = Parameter("shared", get_cmd=shared_get, snapshot_get=False)
+    parent = trace.NonRecordingSpan(trace.INVALID_SPAN_CONTEXT)
+
+    def run() -> None:
+        dond(
+            shared,
+            exp=experiment,
+            dataset_dependencies={"first": [shared], "second": [shared]},
+            measurement_name=("first", "second"),
+            enter_actions=(enter,),
+            exit_actions=(exit_action,),
+            do_plot=False,
+            show_progress=False,
+            use_threads=False,
+        )
+
+    with trace.use_span(parent):
+        if fail_entry:
+            with pytest.raises(RuntimeError) as caught:
+                run()
+            assert caught.value is error
+        else:
+            run()
+        assert trace.get_current_span() is parent
+        for span in spans:
+            span.end.assert_called_once_with()
+            if fail_entry:
+                assert (
+                    span.set_status.call_args.args[0].status_code
+                    is trace.StatusCode.ERROR
+                )
+                span.record_exception.assert_called_once_with(error)
+            else:
+                span.set_status.assert_not_called()
+                span.record_exception.assert_not_called()
+        assert parents == [parent, parent]
+
+    assert exiting_spans == ([spans[0]] if fail_entry else spans[::-1])
+    assert enter.call_count == 2
+    assert exit_action.call_count == (1 if fail_entry else 2)
+    assert flush.call_count == (1 if fail_entry else 2)
+    assert complete.call_count == (1 if fail_entry else 2)
+    assert shared_get.call_count == (0 if fail_entry else 1)
 
 
 def test_linear_sweep_get_setpoints(_param: Parameter[int]) -> None:
@@ -1978,6 +2050,31 @@ def test_dond_get_after_set_stores_get_value(
     assert a.set_count == n_points
     assert b.get_count == n_points
     assert b.set_count == 0
+
+
+@pytest.mark.usefixtures("plot_close", "experiment")
+def test_dond_get_after_set_stores_get_value_for_all_inner_points() -> None:
+    n_outer = 3
+    n_inner = 4
+
+    a = GetReturnsCountParameter("a", initial_value=0)
+    b = TrackingParameter("b", initial_value=0)
+    c = TrackingParameter("c", initial_value=0)
+    a.reset_count()
+
+    ds, _, _ = dond(
+        LinSweep(a, -10, -20, n_outer, get_after_set=True),
+        LinSweep(b, 0, 1, n_inner),
+        c,
+    )
+    assert isinstance(ds, DataSetProtocol)
+    # the value read back after setting the outer parameter is stored for
+    # every inner point, not only for the first one
+    np.testing.assert_array_equal(
+        ds.get_parameter_data()["c"]["a"],
+        np.repeat(np.arange(1, n_outer + 1), n_inner).reshape(n_outer, n_inner),
+    )
+    assert a.get_count == n_outer
 
 
 @pytest.mark.usefixtures("plot_close", "experiment")

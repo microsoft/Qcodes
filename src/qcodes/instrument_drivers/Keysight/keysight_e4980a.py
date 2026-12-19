@@ -50,6 +50,16 @@ class KeysightE4980AMeasurementPair(MultiParameter):
 
     value: tuple[float, float] = (0.0, 0.0)
 
+    if TYPE_CHECKING:
+        # The two measured values are exposed as attributes named after the
+        # ``names`` of the measurement function, so which attributes exist is
+        # only known at runtime. Declaring this for type checkers lets the
+        # documented usage, such as ``measurement.capacitance``, be written in
+        # typed code. It is not defined at runtime, so accessing an attribute
+        # that the current measurement function does not provide still raises
+        # the usual ``AttributeError``.
+        def __getattr__(self, name: str) -> float: ...
+
     def __init__(
         self, name: str, names: "Sequence[str]", units: "Sequence[str]", **kwargs: Any
     ):
@@ -153,13 +163,6 @@ class KeysightE4980ACorrection(InstrumentChannel):
     ) -> None:
         super().__init__(parent, name, **kwargs)
 
-        self.open: Parameter = self.add_parameter(
-            "open",
-            set_cmd=":CORRection:OPEN",
-            docstring="Executes OPEN correction based on all frequency points.",
-        )
-        """Executes OPEN correction based on all frequency points."""
-
         self.open_state: Parameter[bool, Self] = self.add_parameter(
             "open_state",
             get_cmd=":CORRection:OPEN:STATe?",
@@ -169,13 +172,6 @@ class KeysightE4980ACorrection(InstrumentChannel):
         )
         """Enables or disable OPEN correction"""
 
-        self.short: Parameter = self.add_parameter(
-            "short",
-            set_cmd=":CORRection:SHORt",
-            docstring="Executes SHORT correction based on all frequency points.",
-        )
-        """Executes SHORT correction based on all frequency points."""
-
         self.short_state: Parameter[bool, Self] = self.add_parameter(
             "short_state",
             get_cmd=":CORRection:SHORt:STATe?",
@@ -184,6 +180,18 @@ class KeysightE4980ACorrection(InstrumentChannel):
             docstring="Enables or disable SHORT correction.",
         )
         """Enables or disable SHORT correction."""
+
+    def open(self) -> None:
+        """
+        Executes OPEN correction based on all frequency points.
+        """
+        self.write(":CORRection:OPEN")
+
+    def short(self) -> None:
+        """
+        Executes SHORT correction based on all frequency points.
+        """
+        self.write(":CORRection:SHORt")
 
 
 class KeysightE4980A(VisaInstrument):
@@ -209,9 +217,12 @@ class KeysightE4980A(VisaInstrument):
         super().__init__(name, address, **kwargs)
 
         idn = self.IDN.get()
+        firmware = idn["firmware"]
+        if firmware is None:
+            raise RuntimeError(f"{self.full_name} did not report its firmware")
 
         self.has_firmware_a_02_10_or_above = version.parse(
-            convert_legacy_version_to_supported_version(idn["firmware"])
+            convert_legacy_version_to_supported_version(firmware)
         ) >= version.parse(convert_legacy_version_to_supported_version("A.02.10"))
 
         self.has_option_001 = "001" in self._options()

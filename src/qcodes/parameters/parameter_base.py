@@ -9,7 +9,7 @@ from collections.abc import Iterator, MutableSet
 from contextlib import contextmanager
 from datetime import datetime
 from functools import cached_property, wraps
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, overload
 
 import numpy as np
 from typing_extensions import TypedDict, TypeVar
@@ -51,7 +51,7 @@ ParamRawDataType = Any
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable, Mapping, Sequence, Sized
     from types import TracebackType
-    from typing import NotRequired
+    from typing import Concatenate, NotRequired
 
     from qcodes.dataset.data_set_protocol import ValuesType
     from qcodes.instrument import InstrumentBase
@@ -72,6 +72,17 @@ InstrumentTypeVar_co = TypeVar(
 )
 
 LOG = logging.getLogger(__name__)
+
+
+class _SetFunction[ValueT](Protocol):
+    """
+    Signature of the ``set`` method that ``ParameterBase`` generates by
+    wrapping ``set_raw``. Unlike ``Callable[..., None]`` this keeps the type
+    of the value so that ``parameter.set(value)`` is type checked in the same
+    way as ``parameter(value)``.
+    """
+
+    def __call__(self, value: ValueT, **kwargs: Any) -> None: ...
 
 
 class _SetParamContext:
@@ -571,7 +582,7 @@ class ParameterBase(
                 f"{self.full_name} is not allowed."
             )
 
-        self.set: Callable[..., None]
+        self.set: _SetFunction[ParameterDataTypeVar]
         self._settable: bool = False
         if self._implements_set_raw:
             self.set = self._wrap_set(self.set_raw)
@@ -966,7 +977,8 @@ class ParameterBase(
         if self.inverse_val_mapping is not None:
             if value in self.inverse_val_mapping:
                 value = self.inverse_val_mapping[value]
-            else:
+            elif value is not None:
+                # an empty cache (None) is returned as it is
                 try:
                     value = self.inverse_val_mapping[int(value)]  # type: ignore[call-overload]
                 except (ValueError, KeyError):
@@ -1031,7 +1043,17 @@ class ParameterBase(
 
         return get_wrapper
 
-    def _wrap_set(self, set_function: Callable[..., None]) -> Callable[..., None]:
+    def _wrap_set(
+        self, set_function: Callable[Concatenate[ParamRawDataType, ...], None]
+    ) -> _SetFunction[ParameterDataTypeVar]:
+        # ``set_function`` (normally ``set_raw``) is called with the raw value
+        # followed by any keyword arguments given to ``set``. It is deliberately
+        # not typed as ``_SetFunction[ParamRawDataType]``: that protocol requires
+        # accepting arbitrary keyword arguments, which ``set_raw`` as declared on
+        # this class, and as overridden by most drivers, does not. Requiring
+        # ``**kwargs`` would either reject those implementations or force
+        # ``_SetFunction`` to drop ``**kwargs``, rejecting ``set`` calls with
+        # keyword arguments for parameters whose ``set_raw`` does accept them.
         @wraps(set_function)
         def set_wrapper(value: ParameterDataTypeVar, **kwargs: Any) -> None:
             try:
@@ -1334,8 +1356,35 @@ class ParameterBase(
         Name of the parameter including the name of the instrument and
         submodule that the parameter may be bound to. The names are separated
         by underscores, like this: ``instrument_submodule_parameter``.
+
+        The name is cached on first access if it is built by the default
+        implementations of :attr:`name_parts`, :attr:`short_name` and
+        :attr:`instrument`, and the name of the instrument is cached too.
+        Otherwise, the name is computed on every access.
         """
-        return "_".join(self.name_parts)
+        full_name: str | None = self.__dict__.get("_cached_full_name")
+        if full_name is None:
+            full_name = "_".join(self.name_parts)
+            if self._has_static_name:
+                self.__dict__["_cached_full_name"] = full_name
+        return full_name
+
+    @cached_property
+    def _has_static_name(self) -> bool:
+        """
+        Whether :attr:`full_name` cannot change after the parameter
+        has been created.
+        """
+        cls = type(self)
+        return (
+            cls.name_parts is ParameterBase.name_parts
+            and cls.short_name is ParameterBase.short_name
+            and cls.instrument is ParameterBase.instrument
+            and (
+                self._instrument is None
+                or getattr(self._instrument, "_has_static_name", False) is True
+            )
+        )
 
     @property
     def register_name(self) -> str:

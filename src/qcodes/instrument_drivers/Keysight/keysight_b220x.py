@@ -7,7 +7,7 @@ from qcodes.instrument import VisaInstrument, VisaInstrumentKWArgs
 from qcodes.validators import Enum, Ints, Lists, MultiType
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable
     from typing import Concatenate, Unpack
 
     from qcodes.parameters import Parameter
@@ -147,7 +147,7 @@ class KeysightB220X(VisaInstrument):
         'mbb' (make before break)
         """
 
-        self.bias_input_port: Parameter = self.add_parameter(
+        self.bias_input_port: Parameter[int, Self] = self.add_parameter(
             name="bias_input_port",
             get_cmd=f":BIAS:PORT? {self._card}",
             set_cmd=f":BIAS:PORT {self._card},{{}}",
@@ -175,7 +175,7 @@ class KeysightB220X(VisaInstrument):
         )
         """Param: True for ON, False for OFF"""
 
-        self.gnd_input_port: Parameter = self.add_parameter(
+        self.gnd_input_port: Parameter[int, Self] = self.add_parameter(
             name="gnd_input_port",
             get_cmd=f":AGND:PORT? {self._card}",
             set_cmd=f":AGND:PORT {self._card},{{}}",
@@ -201,7 +201,7 @@ class KeysightB220X(VisaInstrument):
         )
         """Parameter gnd_mode"""
 
-        self.unused_inputs: Parameter = self.add_parameter(
+        self.unused_inputs: Parameter[list[int], Self] = self.add_parameter(
             name="unused_inputs",
             get_cmd=f":AGND:UNUSED? {self._card}",
             set_cmd=f":AGND:UNUSED {self._card},'{{}}'",
@@ -213,7 +213,7 @@ class KeysightB220X(VisaInstrument):
         )
         """Parameter unused_inputs"""
 
-        self.couple_ports: Parameter = self.add_parameter(
+        self.couple_ports: Parameter[list[int], Self] = self.add_parameter(
             name="couple_ports",
             get_cmd=f":COUP:PORT? {self._card}",
             set_cmd=f":COUP:PORT {self._card},'{{}}'",
@@ -251,12 +251,12 @@ class KeysightB220X(VisaInstrument):
         self.write(f":CLOS (@{self._card:01d}{input_ch:02d}{output_ch:02d})")
 
     @post_execution_status_poll
-    def connect_paths(self, paths: "Sequence[tuple[int, int]]") -> None:
+    def connect_paths(self, paths: "Iterable[tuple[int, int]]") -> None:
         channel_list_str = self.to_channel_list(paths)
         self.write(f":CLOS {channel_list_str}")
 
     @post_execution_status_poll
-    def disconnect_paths(self, paths: "Sequence[tuple[int, int]]") -> None:
+    def disconnect_paths(self, paths: "Iterable[tuple[int, int]]") -> None:
         channel_list_str = self.to_channel_list(paths)
         self.write(f":OPEN {channel_list_str}")
 
@@ -424,7 +424,7 @@ class KeysightB220X(VisaInstrument):
             for match in re.finditer(pattern, channel_list)
         }
 
-    def to_channel_list(self, paths: "Sequence[tuple[int, int]]") -> str:
+    def to_channel_list(self, paths: "Iterable[tuple[int, int]]") -> str:
         chan = [f"{self._card:01d}{i:02d}{o:02d}" for i, o in paths]
         channel_list = f"(@{','.join(chan)})"
         return channel_list

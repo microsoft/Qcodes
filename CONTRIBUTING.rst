@@ -352,6 +352,8 @@ on Linux and on Windows.
 - Build the documentation using Sphinx with Sphinx warnings as errors. This includes execution of all example notebooks
   that are not explicitly marked as not to be executed. Please see here_ for information on how to disable execution of a
   notebook.
+  Build errors and Sphinx warnings fail the documentation jobs on both Linux and Windows.
+  The Windows Pandoc installation is retried up to five times and must provide a working executable before the build starts.
 - A number of smaller static checks implemented using `pre-commit <https://pre-commit.com/>`_ hooks. You may want to
   consider installing the pre-commit hooks in your local git config to have these checks performed automatically when
   you commit.
@@ -377,6 +379,12 @@ requirements.
 - We measure code coverage using `Codecov`. This measures if a line of code is executed as part of a test.
   As much as possible we would encourage you to add tests to cover all changes. However, this may not always be
   possible especially when writing instrument drivers.
+- An experimental AI check of downstream impact. For pull requests that change ``src/qcodes``, Copilot reads the
+  diff next to the source code of a few public packages built on QCoDeS, such as Qcodes_contrib_drivers,
+  Qcodes_loop and plottr. If it finds code there that the change would break or make behave differently, it posts a
+  comment on the pull request. The findings can be incomplete or wrong, so treat them as pointers to check.
+  The check runs automatically for pull requests from branches in this repository. For pull requests from forks,
+  a maintainer can start it from the Actions tab.
 
 Documenting QCoDeS
 ~~~~~~~~~~~~~~~~~~

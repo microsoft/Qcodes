@@ -84,6 +84,7 @@ from qcodes.dataset.sqlite.query_helpers import (
     insert_many_values,
     select_one_where,
 )
+from qcodes.dataset.sqlite.snapshot_storage import decode_snapshot
 from qcodes.utils import (
     NumpyJSONEncoder,
     QCoDeSDeprecationWarning,
@@ -218,6 +219,15 @@ class _WriterStatus:
 
 
 _WRITERS: dict[str, _WriterStatus] = {}
+
+# The SQL function that a subscriber's trigger calls only exists on the
+# DataSet's own connection, so inserts made by the background writer, which
+# uses its own connection, would fail.
+_SUBSCRIBERS_WITH_BACKGROUND_WRITING_ERROR = (
+    "Subscribers are not supported for a DataSet that is written in the "
+    "background. Write the DataSet in the main thread "
+    "(write_in_background=False) to subscribe to it."
+)
 
 
 class DataSet(BaseDataSet):
@@ -497,11 +507,9 @@ class DataSet(BaseDataSet):
     @property
     def _snapshot_raw(self) -> str | None:
         """Snapshot of the run as a JSON-formatted string (or None)"""
-        snapshot_raw = select_one_where(
-            self.conn, "runs", "snapshot", "run_id", self.run_id
-        )
-        assert isinstance(snapshot_raw, (str, type(None)))
-        return snapshot_raw
+        stored = select_one_where(self.conn, "runs", "snapshot", "run_id", self.run_id)
+        assert isinstance(stored, (str, bytes, type(None)))
+        return decode_snapshot(stored)
 
     @property
     def snapshot_raw(self) -> str | None:
@@ -834,6 +842,12 @@ class DataSet(BaseDataSet):
                 "be written either in the background or in the "
                 "main thread. You cannot mix."
             )
+        if start_bg_writer and (self.subscribers or self._pending_subscribers):
+            raise NotImplementedError(
+                f"{_SUBSCRIBERS_WITH_BACKGROUND_WRITING_ERROR} The subscribers of "
+                "this DataSet keep running until they are removed with "
+                "unsubscribe_all()."
+            )
 
         with atomic(self.conn) as conn:
             for spec in paramspecs:
@@ -971,7 +985,7 @@ class DataSet(BaseDataSet):
 
     def get_parameter_data(
         self,
-        *params: str | ParamSpec | ParameterBase,
+        *params: str | ParamSpecBase | ParameterBase,
         start: int | None = None,
         end: int | None = None,
         callback: Callable[[float], None] | None = None,
@@ -1306,12 +1320,25 @@ class DataSet(BaseDataSet):
 
     def subscribe(
         self,
-        callback: Callable[[Any, int, Any | None], None],
+        # ``Callable[..., None]`` rather than a three argument callable because
+        # ``callback_kwargs`` below is bound onto the callback with
+        # ``functools.partial``, so it may take further keyword arguments. This
+        # matches how ``_Subscriber`` types the same callback.
+        callback: Callable[..., None],
         min_wait: int = 0,
         min_count: int = 1,
         state: Any | None = None,
         callback_kwargs: Mapping[str, Any] | None = None,
     ) -> str:
+        writer_status = self._writer_status
+        # Background writing is tracked per database, so also check that it is
+        # this run that is being written. A dataset that has not been started
+        # can be subscribed to; starting it in the background then raises.
+        if (
+            writer_status.write_in_background
+            and self.run_id in writer_status.active_datasets
+        ):
+            raise NotImplementedError(_SUBSCRIBERS_WITH_BACKGROUND_WRITING_ERROR)
         subscriber_id = uuid.uuid4().hex
         if not self._results_table_exists:
             # The results table does not exist yet - this happens with split
@@ -1623,42 +1650,6 @@ class DataSet(BaseDataSet):
 
         return res_list
 
-    @staticmethod
-    def _finalize_res_dict_standalones(
-        result_dict: Mapping[ParamSpecBase, npt.NDArray],
-    ) -> list[dict[str, VALUE]]:
-        """
-        Massage all standalone parameters into the correct shape
-        """
-        res_list: list[dict[str, VALUE]] = []
-        for param, value in result_dict.items():
-            if param.type == "text":
-                if value.shape:
-                    new_res: list[dict[str, VALUE]] = [
-                        {param.name: str(val)} for val in value
-                    ]
-                    res_list += new_res
-                else:
-                    new_res = [{param.name: str(value)}]
-                    res_list += new_res
-            elif param.type == "numeric":
-                if value.shape:
-                    res_list += [{param.name: number} for number in value]
-                else:
-                    new_res = [{param.name: float(value)}]
-                    res_list += new_res
-            elif param.type == "complex":
-                if value.shape:
-                    res_list += [{param.name: number} for number in value]
-                else:
-                    new_res = [{param.name: complex(value)}]
-                    res_list += new_res
-            else:
-                new_res = [{param.name: value}]
-                res_list += new_res
-
-        return res_list
-
     def _flush_data_to_database(self, block: bool = False) -> None:
         """
         Write the in-memory results to the database.
@@ -1747,12 +1738,20 @@ class DataSet(BaseDataSet):
                 num_digits = len(str(num_files))
                 file_name_template = f"ds_{{:0{num_digits}d}}.nc"
                 for i in trange(num_files, desc="Writing individual files"):
+                    row_dataset = self.to_xarray_dataset(start=i + 1, end=i + 1)
+                    # the snapshot is added once to the combined file below
+                    # rather than written to every temporary file
+                    row_dataset.attrs["snapshot"] = "null"
                     xarray_to_h5netcdf_with_complex_numbers(
-                        self.to_xarray_dataset(start=i + 1, end=i + 1),
+                        row_dataset,
                         temp_path / file_name_template.format(i),
+                        # these files are temporary and immediately recombined
+                        # into the final file so compressing them only costs time
+                        compression_level=0,
                     )
                 files = tuple(temp_path.glob("*.nc"))
                 data = xr.open_mfdataset(files)
+                data.attrs["snapshot"] = self._snapshot_raw or "null"
                 try:
                     log.info(
                         "Combining temp files into one file.",
@@ -1765,7 +1764,10 @@ class DataSet(BaseDataSet):
                         },
                     )
                     xarray_to_h5netcdf_with_complex_numbers(
-                        data, file_path, compute=False
+                        data,
+                        file_path,
+                        compute=False,
+                        snapshot_in_group=qcodes.config.dataset.export_netcdf_snapshot_in_group,
                     )
                 finally:
                     data.close()
