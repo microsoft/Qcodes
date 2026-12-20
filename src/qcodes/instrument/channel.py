@@ -169,6 +169,17 @@ class ChannelTuple[InstrumentModuleType: "InstrumentModule"](
 
     """
 
+    snapshot_exclude: bool = False
+    """
+    If True, this is left out, and its channels are not queried, when its parent
+    or a :class:`.Station` is snapshotted, and when its parent prints a readable
+    snapshot. This can be changed at any time, unlike the argument
+    ``snapshotable``, which keeps an entry without channels in the snapshot.
+
+    :meth:`ChannelList.to_channel_tuple` keeps the value; a slice or another
+    selection of the channels starts with False.
+    """
+
     def __init__(
         self,
         parent: InstrumentBase,
@@ -450,7 +461,9 @@ class ChannelTuple[InstrumentModuleType: "InstrumentModule"](
         if self._snapshotable:
             snap = {
                 "channels": {
-                    chan.name: chan.snapshot(update=update) for chan in self._channels
+                    chan.name: chan.snapshot(update=update)
+                    for chan in self._channels
+                    if not chan.snapshot_exclude
                 },
                 "snapshotable": self._snapshotable,
                 "__class__": full_class(self),
@@ -659,7 +672,8 @@ class ChannelTuple[InstrumentModuleType: "InstrumentModule"](
     ) -> None:
         if self._snapshotable:
             for channel in self._channels:
-                channel.print_readable_snapshot(update=update, max_chars=max_chars)
+                if not channel.snapshot_exclude:
+                    channel.print_readable_snapshot(update=update, max_chars=max_chars)
 
     def invalidate_cache(self) -> None:
         """
@@ -892,7 +906,7 @@ class ChannelList[InstrumentModuleType: "InstrumentModule"](
         Returns a ChannelTuple build from this ChannelList containing the
         same channels but without the ability to be modified.
         """
-        return ChannelTuple(
+        channel_tuple = ChannelTuple(
             self._parent,
             self._name,
             self._chan_type,
@@ -900,6 +914,8 @@ class ChannelList[InstrumentModuleType: "InstrumentModule"](
             multichan_paramclass=self._paramclass,
             snapshotable=self._snapshotable,
         )
+        channel_tuple.snapshot_exclude = self.snapshot_exclude
+        return channel_tuple
 
     def __repr__(self) -> str:
         return (
