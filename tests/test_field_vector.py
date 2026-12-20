@@ -184,3 +184,55 @@ def test_coordinate_named_tuples() -> None:
     assert (x, y, z) == (0.1, 0.2, 0.3)
     # and they are stored as plain lists in JSON, like other tuples
     assert json.loads(json.dumps(cartesian, cls=NumpyJSONEncoder)) == [0.1, 0.2, 0.3]
+
+
+def test_incomplete_vector_has_no_derived_values() -> None:
+    fv = FieldVector(x=1)
+    assert fv.y is None
+    assert fv.r is None
+    assert fv.theta is None
+    assert fv.phi is None
+
+
+def test_set_vector() -> None:
+    fv = FieldVector(x=1, y=0, z=0)
+    fv.set_vector(r=2, theta=0, phi=0)
+    assert fv.is_equal(FieldVector(x=0, y=0, z=2))
+
+
+def test_is_equal() -> None:
+    a = FieldVector(x=1, y=2, z=3)
+    assert a.is_equal(FieldVector(x=1, y=2, z=3))
+    assert not a.is_equal(FieldVector(x=1, y=2, z=4))
+
+
+def test_setitem() -> None:
+    fv = FieldVector(x=1, y=2, z=3)
+    fv["x"] = 5
+    assert fv.x == 5
+
+def test_scalar_arithmetic() -> None:
+    a = FieldVector(x=1, y=2, z=3)
+    assert (a * 2).is_equal(FieldVector(x=2, y=4, z=6))
+    assert (2 * a).is_equal(FieldVector(x=2, y=4, z=6))
+    assert (a / 2).is_equal(FieldVector(x=0.5, y=1, z=1.5))
+    assert (-a).is_equal(FieldVector(x=-1, y=-2, z=-3))
+
+
+def test_unsupported_operand_returns_not_implemented() -> None:
+    fv = FieldVector(x=1, y=2, z=3)
+    for op in (fv.__mul__, fv.__rmul__, fv.__truediv__, fv.__add__, fv.__sub__):
+        assert op("x") is NotImplemented
+
+
+def test_repr_formats() -> None:
+    fv = FieldVector(x=1, y=0, z=0)
+    expected = {
+        "cartesian": "FieldVector(x=",
+        "spherical": "FieldVector(r=",
+        "cylindrical": "FieldVector(rho=",
+        "other": "<qcodes.math_utils.field_vector.FieldVector",
+    }
+    for fmt, prefix in expected.items():
+        fv.repr_format = fmt
+        assert repr(fv).startswith(prefix)
