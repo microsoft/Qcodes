@@ -1,0 +1,2 @@
+``InstrumentBase.add_submodule`` now warns, as ``add_parameter`` does, when the name is already
+used by another attribute of the instrument.
