@@ -211,6 +211,7 @@ def test_setitem() -> None:
     fv["x"] = 5
     assert fv.x == 5
 
+
 def test_scalar_arithmetic() -> None:
     a = FieldVector(x=1, y=2, z=3)
     assert (a * 2).is_equal(FieldVector(x=2, y=4, z=6))
