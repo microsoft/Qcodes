@@ -312,7 +312,7 @@ pytest-cov==7.1.0
     # via qcodes (pyproject.toml)
 pytest-mock==3.17.0
     # via qcodes (pyproject.toml)
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
     # via qcodes (pyproject.toml)
 python-dateutil==4.0.0
     # via
