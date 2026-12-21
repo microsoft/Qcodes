@@ -371,7 +371,7 @@ snowballstemmer==3.2.1
     # via sphinx
 sortedcontainers==2.4.0
     # via hypothesis
-soupsieve==4.1.4
+soupsieve==4.1.5
     # via beautifulsoup4
 sphinx==8.2.3
     # via
