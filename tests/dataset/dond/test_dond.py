@@ -105,6 +105,10 @@ def test_dond_measurement_span_lifecycle(
     experiment: Experiment, mocker: MockerFixture, fail_entry: bool
 ) -> None:
     spans = [mocker.create_autospec(trace.Span, instance=True) for _ in range(2)]
+    for span_id, span in enumerate(spans, start=1):
+        span.get_span_context.return_value = trace.SpanContext(
+            trace_id=1, span_id=span_id, is_remote=False
+        )
     parents: list[trace.Span] = []
 
     def start_span(name: str, context: Context | None = None) -> trace.Span:
@@ -119,8 +123,11 @@ def test_dond_measurement_span_lifecycle(
         lambda: None, side_effect=[None, error] if fail_entry else None
     )
     exit_action = mocker.create_autospec(lambda: None)
-    exiting_spans: list[trace.Span] = []
-    exit_action.side_effect = lambda: exiting_spans.append(trace.get_current_span())
+    exiting_spans: list[trace.SpanContext] = []
+    # Exit actions run in a child span of their own measurement's span.
+    exit_action.side_effect = lambda: exiting_spans.append(
+        trace.get_current_span().get_span_context()
+    )
     flush = mocker.spy(DataSaver, "flush_data_to_database")
     complete = mocker.spy(DataSet, "mark_completed")
     shared_get = mocker.Mock(return_value=1)
@@ -161,7 +168,8 @@ def test_dond_measurement_span_lifecycle(
                 span.record_exception.assert_not_called()
         assert parents == [parent, parent]
 
-    assert exiting_spans == ([spans[0]] if fail_entry else spans[::-1])
+    span_contexts = [span.get_span_context() for span in spans]
+    assert exiting_spans == ([span_contexts[0]] if fail_entry else span_contexts[::-1])
     assert enter.call_count == 2
     assert exit_action.call_count == (1 if fail_entry else 2)
     assert flush.call_count == (1 if fail_entry else 2)
