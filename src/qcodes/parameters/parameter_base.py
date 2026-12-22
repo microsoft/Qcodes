@@ -7,9 +7,10 @@ import time
 import warnings
 from collections.abc import Iterator, MutableSet
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 from functools import cached_property, wraps
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Literal, Protocol, overload
 
 import numpy as np
 from typing_extensions import TypedDict, TypeVar
@@ -72,6 +73,48 @@ InstrumentTypeVar_co = TypeVar(
 )
 
 LOG = logging.getLogger(__name__)
+
+
+class _DelayTotal:
+    __slots__ = ("count", "seconds")
+
+    def __init__(self) -> None:
+        self.seconds = 0.0
+        self.count = 0
+
+
+class _DelayTotals:
+    """Time slept for ``inter_delay`` and ``post_delay``, and how often."""
+
+    __slots__ = ("inter", "post")
+
+    def __init__(self) -> None:
+        self.inter = _DelayTotal()
+        self.post = _DelayTotal()
+
+
+_DELAY_TOTALS: ContextVar[_DelayTotals | None] = ContextVar(
+    "qcodes_parameter_delay_totals", default=None
+)
+"""Where the delays of parameters set in the current context are added, if any.
+
+Set by ``dond`` for the duration of its loop. Threads do not inherit it, so
+delays of parameters set from other threads are not collected.
+"""
+
+
+def _sleep_for_delay(duration: float, kind: Literal["inter", "post"]) -> None:
+    totals = _DELAY_TOTALS.get()
+    if totals is None:
+        time.sleep(duration)
+        return
+    total = totals.inter if kind == "inter" else totals.post
+    start = time.perf_counter()
+    try:
+        time.sleep(duration)
+    finally:
+        total.seconds += time.perf_counter() - start
+        total.count += 1
 
 
 class _SetFunction[ValueT](Protocol):
@@ -1093,7 +1136,7 @@ class ParameterBase(
                     if t_elapsed < self.inter_delay:
                         # Sleep until time since last set is larger than
                         # self.inter_delay
-                        time.sleep(self.inter_delay - t_elapsed)
+                        _sleep_for_delay(self.inter_delay - t_elapsed, "inter")
 
                     # Start timer to measure execution time of set_function
                     t0 = time.perf_counter()
@@ -1122,7 +1165,7 @@ class ParameterBase(
                     t_elapsed = self._t_last_set - t0
                     if t_elapsed < self.post_delay:
                         # Sleep until total time is larger than self.post_delay
-                        time.sleep(self.post_delay - t_elapsed)
+                        _sleep_for_delay(self.post_delay - t_elapsed, "post")
 
                     self.cache._update_with(value=val_step, raw_value=raw_val_step)
 
