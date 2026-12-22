@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from opentelemetry import trace
-from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
+from opentelemetry.sdk.trace import ReadableSpan, Span, SpanProcessor, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
@@ -21,8 +21,9 @@ from qcodes.instrument_drivers.mock_instruments import DummyBase
 from qcodes.parameters import ManualParameter, Parameter
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
+    from opentelemetry.context import Context
     from pytest_mock import MockerFixture
 
     from qcodes.dataset.experiment_container import Experiment
@@ -214,8 +215,20 @@ def test_measurement_lifecycle_spans(
         assert span.parent.span_id == run.context.span_id
 
 
+class _CallOnSpanStart(SpanProcessor):
+    """Call a function when a span with the given name starts."""
+
+    def __init__(self, name: str, callback: Callable[[], object]) -> None:
+        self._name = name
+        self._callback = callback
+
+    def on_start(self, span: Span, parent_context: Context | None = None) -> None:
+        if span.name == self._name:
+            self._callback()
+
+
 def test_thread_pool_shutdown_span_waits_for_running_reads(
-    span_exporter: InMemorySpanExporter,
+    mocker: MockerFixture,
 ) -> None:
     # Reads of different instruments run in different threads. When one read
     # fails, the other is still running while the pool shuts down.
@@ -233,6 +246,17 @@ def test_thread_pool_shutdown_span_waits_for_running_reads(
         assert slow_read_started.wait(timeout=10)
         raise ValueError("read failed")
 
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    # The slow read finishes only once the shutdown span has started.
+    provider.add_span_processor(
+        _CallOnSpanStart(
+            "qcodes.dataset.ThreadPoolParamsCaller.shutdown", finish_slow_read.set
+        )
+    )
+    mocker.patch.object(qcodes_threading, "TRACER", provider.get_tracer("test"))
+
     slow_instrument = DummyBase("slow_instrument")
     failing_instrument = DummyBase("failing_instrument")
     try:
@@ -240,25 +264,19 @@ def test_thread_pool_shutdown_span_waits_for_running_reads(
             Parameter("slow", instrument=slow_instrument, get_cmd=slow_read),
             Parameter("failing", instrument=failing_instrument, get_cmd=failing_read),
         )
-        release = threading.Timer(0.05, finish_slow_read.set)
 
         def read_then_shut_down() -> None:
             with caller as call:
-                try:
-                    call()
-                finally:
-                    # The slow read finishes only after shutdown has started.
-                    release.start()
+                call()
 
         with pytest.raises(ValueError, match="read failed"):
             read_then_shut_down()
-        release.join()
     finally:
         slow_instrument.close()
         failing_instrument.close()
 
-    (span,) = span_exporter.get_finished_spans()
+    (span,) = exporter.get_finished_spans()
     assert span.name == "qcodes.dataset.ThreadPoolParamsCaller.shutdown"
     assert span.start_time is not None and span.end_time is not None
     (finished_ns,) = slow_read_finished_ns
-    assert span.start_time < finished_ns <= span.end_time
+    assert span.start_time <= finished_ns <= span.end_time
