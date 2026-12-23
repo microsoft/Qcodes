@@ -10,7 +10,7 @@ from math import prod
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import h5netcdf  # type: ignore[import-untyped]
+import h5netcdf  # type: ignore[mypy:import-untyped]
 import numpy as np
 import pandas as pd
 import pytest

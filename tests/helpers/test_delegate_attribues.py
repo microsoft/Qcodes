@@ -20,7 +20,7 @@ def test_delegate_dict() -> None:
     assert td.apples == "green"
 
     d = {"apples": "red", "oranges": "orange"}
-    td.d = d  # type: ignore[attr-defined]
+    td.d = d  # type: ignore[mypy:attr-defined]
 
     # you can get the whole dict still
     assert td.d == d
@@ -52,7 +52,7 @@ def test_delegate_dicts() -> None:
 
     td = ToDicts()
     e = {"cats": 12, "dogs": 3}
-    td.e = e  # type: ignore[attr-defined]
+    td.e = e  # type: ignore[mypy:attr-defined]
 
     # you can still access the second one when the first doesn't exist
     with pytest.raises(AttributeError):
@@ -61,7 +61,7 @@ def test_delegate_dicts() -> None:
     assert td.cats == 12
 
     # the first beats out the second
-    td.d = {"cats": 42, "chickens": 1000}  # type: ignore[attr-defined]
+    td.d = {"cats": 42, "chickens": 1000}  # type: ignore[mypy:attr-defined]
     assert td.cats == 42
 
     # but you can still access things only in the second
@@ -89,14 +89,14 @@ def test_delegate_object() -> None:
         _ = to_obj.recipient
     assert to_obj.gray == "#888"
 
-    to_obj.recipient = recipient  # type: ignore[attr-defined]
+    to_obj.recipient = recipient  # type: ignore[mypy:attr-defined]
 
     # now you can access recipient through to_obj
     assert to_obj.black == "#000"
 
     # to_obj overrides but you can still access other recipient attributes
     #  "soft" black
-    to_obj.black = "#444"  # type: ignore[attr-defined]
+    to_obj.black = "#444"  # type: ignore[mypy:attr-defined]
     assert to_obj.black == "#444"
     assert to_obj.white == "#fff"
 
@@ -195,7 +195,7 @@ def test_faulty_property_surfaces_original_attribute_error() -> None:
             # ``missing`` does not exist; accessing it raises AttributeError.
             # Before this fix, Python fell through to ``__getattr__`` which
             # reported "no attribute 'prop'" and hid the real cause.
-            return self.missing  # type: ignore[attr-defined]
+            return self.missing  # type: ignore[mypy:attr-defined]
 
     obj = WithFaultyProperty()
     with pytest.raises(AttributeError, match="missing"):
@@ -238,7 +238,7 @@ def test_inapplicable_descriptor_does_not_raise_type_error() -> None:
     # ``__name__`` is not defined on ``Plain`` instances, so accessing it
     # should raise ``AttributeError``, never ``TypeError``.
     with pytest.raises(AttributeError):
-        _ = obj.__name__  # type: ignore[attr-defined]
+        _ = obj.__name__  # type: ignore[mypy:attr-defined]
 
     # ``inspect.iscoroutinefunction`` internally does
     # ``getattr(obj, '__name__', None)`` — this must not raise.

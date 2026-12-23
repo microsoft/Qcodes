@@ -79,12 +79,12 @@ def make_observable_parameter(
 
             p = Parameter(
                 *args,
-                **kwargs,  # type: ignore[misc]
+                **kwargs,  # type: ignore[mypy:misc]
                 set_cmd=set_cmd,
                 get_cmd=get_cmd,
             )
             param = cast("ObservableParam", p)
-            param.get_instr_val = get_cmd  # type: ignore[method-assign]
+            param.get_instr_val = get_cmd  # type: ignore[mypy:method-assign]
         return param
 
     yield make_parameter
@@ -142,7 +142,7 @@ def test_get_set_raises(simple_param: Parameter) -> None:
     """
     for kwargs in ({"set_cmd": None}, {"get_cmd": None}):
         with pytest.raises(KeyError) as e:
-            DelegateParameter("test_delegate_parameter", source=simple_param, **kwargs)  # type: ignore[arg-type]
+            DelegateParameter("test_delegate_parameter", source=simple_param, **kwargs)  # type: ignore[mypy:arg-type]
         assert str(e.value).startswith("'It is not allowed to set")
 
 
@@ -320,7 +320,7 @@ def test_delegate_parameter_get_and_snapshot_with_none_source() -> None:
     assert delegate_param.get() is None
     assert delegate_param.snapshot()["value"] is None
 
-    parameter = delegate_param.cache._parameter  # type: ignore[attr-defined]
+    parameter = delegate_param.cache._parameter  # type: ignore[mypy:attr-defined]
     assert parameter.source.cache is none_param.cache
     delegate_param.source = source_param
     assert delegate_param.get() == 1
@@ -380,7 +380,7 @@ def test_initial_cache_value_not_applied_to_temporary_base_cache() -> None:
     cache_set_call_count = 0
     original_cache_set = _Cache.set
 
-    def counting_set(self: _Cache, value: object) -> None:  # type: ignore[type-arg]
+    def counting_set(self: _Cache, value: object) -> None:  # type: ignore[mypy:type-arg]
         nonlocal cache_set_call_count
         cache_set_call_count += 1
         original_cache_set(self, value)

@@ -162,7 +162,7 @@ def test_curve_set_data_uses_6_digits(
         max_size=5,
         unique=True,
     ).map(
-        sorted  # type: ignore[arg-type]
+        sorted  # type: ignore[mypy:arg-type]
     )
 )
 def test_decode_sensor_status(list_of_codes: list[LakeshoreModel325Status]) -> None:

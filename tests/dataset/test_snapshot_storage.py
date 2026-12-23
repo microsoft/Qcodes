@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
-import uncertainties  # type: ignore[import-untyped]
+import uncertainties  # type: ignore[mypy:import-untyped]
 
 import qcodes as qc
 from qcodes.dataset import load_by_id, new_data_set, new_experiment

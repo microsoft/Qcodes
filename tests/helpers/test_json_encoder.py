@@ -4,7 +4,7 @@ from collections import OrderedDict, UserDict
 import hypothesis.strategies as hst
 import numpy as np
 import pytest
-import uncertainties  # type: ignore[import-untyped]
+import uncertainties  # type: ignore[mypy:import-untyped]
 from hypothesis import given
 
 from qcodes.utils import NumpyJSONEncoder

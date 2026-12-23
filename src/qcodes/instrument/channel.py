@@ -769,7 +769,7 @@ class ChannelList[InstrumentModuleType: "InstrumentModule"](
         # asserts added to work around https://github.com/python/mypy/issues/7858
         if isinstance(index, int):
             assert isinstance(value, InstrumentModule)
-            self._channels[index] = value  # type: ignore[assignment]
+            self._channels[index] = value  # type: ignore[mypy:assignment]
             # mypy does not know that InstrumentModuleType is a TypeVar bound to
             # InstrumentModule so complains here
         else:

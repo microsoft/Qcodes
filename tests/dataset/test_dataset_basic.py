@@ -448,7 +448,7 @@ def test_load_by_id_for_none() -> None:
     with pytest.raises(
         ValueError, match=re.escape("run_id has to be a positive integer, not None.")
     ):
-        _ = load_by_id(None)  # type: ignore[arg-type]
+        _ = load_by_id(None)  # type: ignore[mypy:arg-type]
 
 
 @settings(deadline=None, max_examples=6)
@@ -456,7 +456,7 @@ def test_load_by_id_for_none() -> None:
     experiment_name=hst.text(min_size=1),
     sample_name=hst.text(min_size=1),
     dataset_name=hst.text(
-        hst.characters(categories=_unicode_categories),  # type: ignore[arg-type]
+        hst.characters(categories=_unicode_categories),  # type: ignore[mypy:arg-type]
         min_size=1,
     ),
 )
@@ -972,7 +972,7 @@ def test_parent_dataset_links_invalid_input() -> None:
 
     match = re.escape("Invalid input. Did not receive a list of Links")
     with pytest.raises(ValueError, match=match):
-        ds.parent_dataset_links = [ds.guid]  # type: ignore[list-item]
+        ds.parent_dataset_links = [ds.guid]  # type: ignore[mypy:list-item]
 
     match = re.escape(
         "Invalid input. All links must point to this dataset. "
