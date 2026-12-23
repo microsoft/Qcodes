@@ -443,6 +443,8 @@ traitlets==5.16.1
     #   nbsphinx
 turbohtml==1.17.3
     # via nbconvert
+ty==1.0.0
+    # via qcodes (pyproject.toml)
 types-jsonschema==4.26.0.20261006
     # via qcodes (pyproject.toml)
 types-networkx==3.6.1.20261216
