@@ -186,7 +186,7 @@ matplotlib-inline==0.2.2
     #   ipython
 mistune==3.4.0
     # via nbconvert
-mypy==2.4.1
+mypy==2.5.0
     # via qcodes (pyproject.toml)
 mypy-extensions==1.2.0
     # via
