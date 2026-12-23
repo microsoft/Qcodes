@@ -445,7 +445,7 @@ turbohtml==1.17.3
     # via nbconvert
 types-jsonschema==4.26.0.20261006
     # via qcodes (pyproject.toml)
-types-networkx==3.6.1.20261204
+types-networkx==3.6.1.20261216
     # via qcodes (pyproject.toml)
 types-pywin32==312.0.0.20261215
     # via qcodes (pyproject.toml)
