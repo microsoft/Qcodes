@@ -477,7 +477,7 @@ uncertainties==3.2.3
     # via
     #   qcodes (pyproject.toml)
     #   qcodes
-urllib3==2.8.0
+urllib3==2.8.1
     # via
     #   requests
     #   types-requests
