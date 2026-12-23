@@ -463,7 +463,7 @@ class InstrumentBase(MetadatableWithName, DelegateAttributes):
             # would introduce a circular dependency.
             # ignore since mypy's type narrowing is not smart enough to understand
             # that a TSubmodule that is s Sequence must be a ChannelTuple
-            self._channel_lists[name] = submodule  # type: ignore[assignment]
+            self._channel_lists[name] = submodule  # type: ignore[mypy:assignment]
         else:
             self.instrument_modules[name] = submodule
             submodule._refresh_logger()

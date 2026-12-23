@@ -275,10 +275,10 @@ def test_register_parameter_arg_types(
         meas.register_parameter(DMM.v1, setpoints="foo")
 
     with pytest.raises(TypeError):
-        meas.register_parameter(DMM.v1, basis=(DAC.ch1, 3))  # type: ignore[arg-type]
+        meas.register_parameter(DMM.v1, basis=(DAC.ch1, 3))  # type: ignore[mypy:arg-type]
 
     with pytest.raises(TypeError):
-        meas.register_parameter(DMM.v1, setpoints=(DAC.ch1, 3))  # type: ignore[arg-type]
+        meas.register_parameter(DMM.v1, setpoints=(DAC.ch1, 3))  # type: ignore[mypy:arg-type]
 
 
 def test_register_parameter_numbers(DAC: DummyInstrument, DMM: DummyInstrument) -> None:
@@ -292,7 +292,7 @@ def test_register_parameter_numbers(DAC: DummyInstrument, DMM: DummyInstrument) 
 
     for not_a_parameter in not_parameters:
         with pytest.raises(ValueError):
-            meas.register_parameter(not_a_parameter)  # type: ignore[arg-type]
+            meas.register_parameter(not_a_parameter)  # type: ignore[mypy:arg-type]
 
     my_param = DAC.ch1
     meas.register_parameter(my_param)
@@ -594,7 +594,7 @@ def test_setting_write_period(wp: float | str) -> None:
 
     if isinstance(wp, str):
         with pytest.raises(ValueError):
-            meas.write_period = wp  # type: ignore[assignment]
+            meas.write_period = wp  # type: ignore[mypy:assignment]
     elif wp < 1e-3:
         with pytest.raises(ValueError):
             meas.write_period = wp
@@ -1255,7 +1255,7 @@ def test_datasaver_foul_input(bg_writing: bool) -> None:
     with meas.run(bg_writing) as datasaver:
         for ft in foul_stuff:
             with pytest.raises(ValueError):
-                datasaver.add_result(("foul", ft))  # type: ignore[arg-type]
+                datasaver.add_result(("foul", ft))  # type: ignore[mypy:arg-type]
 
 
 @settings(max_examples=10, deadline=None)
@@ -2458,10 +2458,10 @@ def test_datasaver_2d_multi_parameters_array(
 
     # 30 points in each setpoint value list
     this_sp_val: npt.NDArray = np.array(
-        reduce(list.__add__, [[n] * 3 for n in range(5, 10)], [])  # type: ignore[arg-type]
+        reduce(list.__add__, [[n] * 3 for n in range(5, 10)], [])  # type: ignore[mypy:arg-type]
     )
     that_sp_val: npt.NDArray = np.array(
-        reduce(list.__add__, [[n] for n in range(9, 12)], []) * 5  # type: ignore[arg-type]
+        reduce(list.__add__, [[n] for n in range(9, 12)], []) * 5  # type: ignore[mypy:arg-type]
     )
 
     assert isinstance(ds, DataSet)

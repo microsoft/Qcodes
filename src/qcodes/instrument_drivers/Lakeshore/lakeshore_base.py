@@ -771,7 +771,7 @@ class LakeshoreBase(VisaInstrument, Generic[ChanType_co]):
     # type error. It's not clear to me why assigning a value that matches the
     # default of the TypeVar is an error but both mypy and pyright
     # flags it here.
-    CHANNEL_CLASS: type[ChanType_co] = LakeshoreBaseSensorChannel  # type: ignore[assignment]
+    CHANNEL_CLASS: type[ChanType_co] = LakeshoreBaseSensorChannel  # type: ignore[mypy:assignment]
 
     # This dict has channel name in the driver as keys, and channel "name" that
     # is used in instrument commands as values. For example, if channel called

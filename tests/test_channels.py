@@ -97,7 +97,7 @@ def test_channels_call_function(
         caplog.clear()
         # the return type of __getattr__ is very broad since it can return both
         # a MultiInstrumentParameter an attribute a callable etc
-        dci.channels.log_my_name()  # type: ignore[call-arg]
+        dci.channels.log_my_name()  # type: ignore[mypy:call-arg]
         mssgs = [rec.message for rec in caplog.records]
         names = [ch.name.replace("dci_", "") for ch in dci.channels]
         assert mssgs == names
@@ -157,7 +157,7 @@ def test_invalid_channel_type_raises(empty_instrument: Instrument) -> None:
         ChannelList(
             parent=empty_instrument,
             name="empty",
-            chan_type=int,  # type: ignore[type-var]
+            chan_type=int,  # type: ignore[mypy:type-var]
         )
 
 
@@ -167,7 +167,7 @@ def test_invalid_multichan_type_raises(empty_instrument: Instrument) -> None:
             parent=empty_instrument,
             name="empty",
             chan_type=DummyChannel,
-            multichan_paramclass=int,  # type: ignore[arg-type]
+            multichan_paramclass=int,  # type: ignore[mypy:arg-type]
         )
 
 
@@ -175,7 +175,7 @@ def test_channel_tuple_validator_requires_channel_tuple(
     dci: DummyChannelInstrument,
 ) -> None:
     with pytest.raises(ValueError, match="channel_list must be a ChannelTuple"):
-        ChannelTupleValidator(dci.A)  # type: ignore[arg-type]
+        ChannelTupleValidator(dci.A)  # type: ignore[mypy:arg-type]
 
 
 def test_wrong_chan_type_raises(empty_instrument: Instrument) -> None:
@@ -420,12 +420,12 @@ def test_remove_channel(dci_with_list: DCIWithList) -> None:
     chan_a = dci_with_list.A
     # the return type of __getattr__ is very broad since it can return both
     # a MultiInstrumentParameter an attribute a callable etc
-    original_length = len(channels.temperature())  # type: ignore[call-arg]
+    original_length = len(channels.temperature())  # type: ignore[mypy:call-arg]
     channels.remove(chan_a)
     with pytest.raises(AttributeError):
         getattr(channels, chan_a.short_name)
     assert len(channels) == original_length - 1
-    assert len(channels.temperature()) == original_length - 1  # type: ignore[call-arg]
+    assert len(channels.temperature()) == original_length - 1  # type: ignore[mypy:call-arg]
     # the return type of __getattr__ is very broad since it can return both
     # a MultiInstrumentParameter an attribute a callable etc
 
@@ -480,7 +480,7 @@ def test_combine_channels(dci: DummyChannelInstrument, setpoints: list[float]) -
         chan.temperature(setpoints[i])
 
     expected = (*setpoints[0:2], 0, 0, *setpoints[2:])
-    assert dci.channels.temperature() == expected  # type: ignore[call-arg]
+    assert dci.channels.temperature() == expected  # type: ignore[mypy:call-arg]
     # the return type of __getattr__ is very broad since it can return both
     # a MultiInstrumentParameter, an attribute a callable etc.
 
@@ -717,7 +717,7 @@ def test_get_attr_on_empty_channellist_works_as_expected(
 
 
 def test_channel_tuple_call_method_basic_test(dci: DummyChannelInstrument) -> None:
-    result = dci.channels.turn_on()  # type: ignore[call-arg]
+    result = dci.channels.turn_on()  # type: ignore[mypy:call-arg]
     # the return type of __getattr__ is very broad since it can return both
     # a MultiInstrumentParameter an attribute a callable etc
     assert result is None
@@ -729,14 +729,14 @@ def test_channel_tuple_call_method_called_as_expected(
     for channel in dci.channels:
         channel.turn_on = mocker.MagicMock(return_value=1)
 
-    result = dci.channels.turn_on("bar")  # type: ignore[call-arg]
+    result = dci.channels.turn_on("bar")  # type: ignore[mypy:call-arg]
     # the return type of __getattr__ is very broad since it can return both
     # a MultiInstrumentParameter an attribute a callable etc
     # We never return the result (same for Function)
     assert result is None
     for channel in dci.channels:
         # type inference ignores that this has been mocked
-        channel.turn_on.assert_called_with("bar")  # type: ignore[union-attr]
+        channel.turn_on.assert_called_with("bar")  # type: ignore[mypy:union-attr]
 
 
 def test_channel_tuple_names(dci: DummyChannelInstrument) -> None:
@@ -810,7 +810,7 @@ def test_multi_function_with_callable_method(
     result = multi_func("bar")
     assert result is None
     for channel in dci.channels:
-        channel.turn_on.assert_called_with("bar")  # type: ignore[union-attr]
+        channel.turn_on.assert_called_with("bar")  # type: ignore[mypy:union-attr]
 
 
 def test_multi_function_invalid_name_raises(dci: DummyChannelInstrument) -> None:
