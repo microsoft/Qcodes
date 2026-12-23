@@ -42,7 +42,7 @@ class TestParameterBaseKeywordOnly:
 
     def test_positional_args_rejected(self) -> None:
         with pytest.raises(TypeError):
-            _ConcreteParameterBase("test", None)  # type: ignore[mypy:misc]
+            _ConcreteParameterBase("test", None)  # type: ignore[mypy:misc,ty:too-many-positional-arguments]
 
 
 class TestParameterKeywordOnly:
@@ -55,7 +55,7 @@ class TestParameterKeywordOnly:
 
     def test_positional_args_rejected(self) -> None:
         with pytest.raises(TypeError):
-            Parameter("test", None, set_cmd=None)  # type: ignore[mypy:misc]
+            Parameter("test", None, set_cmd=None)  # type: ignore[mypy:misc,ty:too-many-positional-arguments]
 
 
 # Minimal concrete subclass of ArrayParameter for testing
@@ -74,11 +74,11 @@ class TestArrayParameterKeywordOnly:
 
     def test_positional_args_rejected(self) -> None:
         with pytest.raises(TypeError):
-            _ConcreteArrayParameter("test", (3,))  # type: ignore[mypy:misc]
+            _ConcreteArrayParameter("test", (3,))  # type: ignore[mypy:misc,ty:missing-argument,ty:too-many-positional-arguments]
 
     def test_missing_shape_raises(self) -> None:
         with pytest.raises(TypeError):
-            _ConcreteArrayParameter("test")  # type: ignore[mypy:misc]
+            _ConcreteArrayParameter("test")  # type: ignore[mypy:misc,ty:missing-argument]
 
 
 class TestGroupParameterKeywordOnly:
@@ -90,7 +90,7 @@ class TestGroupParameterKeywordOnly:
 
     def test_positional_args_rejected(self) -> None:
         with pytest.raises(TypeError):
-            GroupParameter("test", None)  # type: ignore[mypy:misc]
+            GroupParameter("test", None)  # type: ignore[mypy:misc,ty:too-many-positional-arguments]
 
 
 def _make_delegate_group() -> DelegateGroup:
@@ -112,11 +112,11 @@ class TestGroupedParameterKeywordOnly:
     def test_positional_args_rejected(self) -> None:
         grp = _make_delegate_group()
         with pytest.raises(TypeError):
-            GroupedParameter("test", grp)  # type: ignore[mypy:misc]
+            GroupedParameter("test", grp)  # type: ignore[mypy:misc,ty:missing-argument,ty:too-many-positional-arguments]
 
     def test_missing_group_raises(self) -> None:
         with pytest.raises(TypeError):
-            GroupedParameter("test")  # type: ignore[mypy:misc]
+            GroupedParameter("test")  # type: ignore[mypy:misc,ty:missing-argument]
 
 
 # Minimal concrete subclass of MultiParameter for testing
@@ -135,15 +135,15 @@ class TestMultiParameterKeywordOnly:
 
     def test_positional_args_rejected(self) -> None:
         with pytest.raises(TypeError):
-            _ConcreteMultiParameter("test", ("a",), ((),))  # type: ignore[mypy:misc]
+            _ConcreteMultiParameter("test", ("a",), ((),))  # type: ignore[mypy:misc,ty:missing-argument,ty:too-many-positional-arguments]
 
     def test_missing_names_raises(self) -> None:
         with pytest.raises(TypeError):
-            _ConcreteMultiParameter("test", shapes=((),))  # type: ignore[mypy:misc]
+            _ConcreteMultiParameter("test", shapes=((),))  # type: ignore[mypy:misc,ty:missing-argument]
 
     def test_missing_shapes_raises(self) -> None:
         with pytest.raises(TypeError):
-            _ConcreteMultiParameter("test", names=("a",))  # type: ignore[mypy:misc]
+            _ConcreteMultiParameter("test", names=("a",))  # type: ignore[mypy:misc,ty:missing-argument]
 
 
 class TestMultiChannelInstrumentParameterKeywordOnly:
@@ -157,8 +157,8 @@ class TestMultiChannelInstrumentParameterKeywordOnly:
 
     def test_positional_args_rejected(self) -> None:
         with pytest.raises(TypeError):
-            MultiChannelInstrumentParameter(
-                [],  # pyright: ignore[reportCallIssue]
+            MultiChannelInstrumentParameter(  # type: ignore[ty:missing-argument]
+                [],  # pyright: ignore[reportCallIssue]  # type: ignore[ty:too-many-positional-arguments]
                 "x",
                 name="test",
                 names=("a",),
@@ -167,13 +167,13 @@ class TestMultiChannelInstrumentParameterKeywordOnly:
 
     def test_missing_channels_raises(self) -> None:
         with pytest.raises(TypeError):
-            MultiChannelInstrumentParameter(  # type: ignore[mypy:call-arg]
+            MultiChannelInstrumentParameter(  # type: ignore[mypy:call-arg,ty:missing-argument]
                 param_name="x", name="test", names=("a",), shapes=((),)
             )
 
     def test_missing_param_name_raises(self) -> None:
         with pytest.raises(TypeError):
-            MultiChannelInstrumentParameter(  # type: ignore[mypy:call-arg]
+            MultiChannelInstrumentParameter(  # type: ignore[mypy:call-arg,ty:missing-argument]
                 channels=[], name="test", names=("a",), shapes=((),)
             )
 
@@ -188,7 +188,7 @@ class TestElapsedTimeParameterKeywordOnly:
 
     def test_positional_args_rejected(self) -> None:
         with pytest.raises(TypeError):
-            ElapsedTimeParameter("test", "My label")  # type: ignore[mypy:misc]
+            ElapsedTimeParameter("test", "My label")  # type: ignore[mypy:misc,ty:too-many-positional-arguments]
 
 
 class TestInstrumentRefParameterKeywordOnly:
@@ -201,4 +201,4 @@ class TestInstrumentRefParameterKeywordOnly:
 
     def test_positional_args_rejected(self) -> None:
         with pytest.raises(TypeError):
-            InstrumentRefParameter("test", None)  # type: ignore[mypy:misc]
+            InstrumentRefParameter("test", None)  # type: ignore[mypy:misc,ty:too-many-positional-arguments]

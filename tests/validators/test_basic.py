@@ -55,7 +55,7 @@ def test_real_anything() -> None:
 
 def test_failed_anything() -> None:
     with pytest.raises(TypeError):
-        Anything(1)  # type: ignore[mypy:call-arg]
+        Anything(1)  # type: ignore[mypy:call-arg,ty:too-many-positional-arguments]
 
     with pytest.raises(TypeError):
-        Anything(values=[1, 2, 3])  # type: ignore[mypy:call-arg]
+        Anything(values=[1, 2, 3])  # type: ignore[mypy:call-arg,ty:unknown-argument]

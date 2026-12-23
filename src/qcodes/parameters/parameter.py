@@ -563,7 +563,7 @@ class Parameter(
         """
         # this method only works with parameters that support addition
         # however we don't currently enforce that via typing
-        self.set(self.get() + value)  # type: ignore[mypy:operator]
+        self.set(self.get() + value)  # type: ignore[mypy:operator,ty:unsupported-operator]
 
     def sweep(
         self,

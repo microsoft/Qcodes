@@ -15,7 +15,7 @@ from .conftest import (
 
 def test_no_name() -> None:
     with pytest.raises(TypeError):
-        Parameter()  # type: ignore[mypy:call-arg]
+        Parameter()  # type: ignore[mypy:call-arg,ty:missing-argument]
 
 
 def test_default_attributes() -> None:
@@ -155,12 +155,12 @@ def test_str_representation() -> None:
     # three cases where only name gets used for full_name
     for instrument in blank_instruments:
         p = Parameter(name="fred")
-        p._instrument = instrument  # type: ignore[mypy:assignment]
+        p._instrument = instrument  # type: ignore[mypy:assignment,ty:invalid-assignment]
         assert str(p) == "fred"
 
     # and finally an instrument that really has a name
     p = Parameter(name="wilma")
-    p._instrument = named_instrument  # type: ignore[mypy:assignment]
+    p._instrument = named_instrument  # type: ignore[mypy:assignment,ty:invalid-assignment]
     assert str(p) == "astro_wilma"
 
 
@@ -210,14 +210,14 @@ def test_parameter_call() -> None:
     assert p() == 1
 
     with pytest.raises(TypeError, match="takes 1 positional argument but 2 were given"):
-        p(1, 2)  # type: ignore[mypy:call-overload]
+        p(1, 2)  # type: ignore[mypy:call-overload,ty:no-matching-overload]
 
     p(value=2)
 
     assert p() == 2
 
     with pytest.raises(TypeError, match="got multiple values for argument"):
-        p(2, value=2)  # type: ignore[mypy:call-overload]
+        p(2, value=2)  # type: ignore[mypy:call-overload,ty:no-matching-overload]
 
 
 def test_set_raw_returns_the_result_of_the_implementation() -> None:
@@ -249,9 +249,9 @@ def test_parameter_set_is_typed() -> None:
 
     # ``set`` is type checked in the same way as calling the parameter directly
     with pytest.raises(TypeError, match="is not an int"):
-        p.set("a")  # type: ignore[mypy:arg-type]
+        p.set("a")  # type: ignore[mypy:arg-type,ty:invalid-argument-type]
     with pytest.raises(TypeError, match="is not an int"):
-        p("a")  # type: ignore[mypy:call-overload]
+        p("a")  # type: ignore[mypy:call-overload,ty:invalid-argument-type]
 
 
 def test_parameter_set_extra_kwargs() -> None:
@@ -291,13 +291,13 @@ def test_unknown_args_to_baseparameter_raises() -> None:
         _ = ParameterBase(
             name="Foo",
             instrument=None,
-            snapshotable=False,  # type: ignore[mypy:call-arg]
+            snapshotable=False,  # type: ignore[mypy:call-arg,ty:unknown-argument]
         )
 
 
 def test_underlying_instrument_for_virtual_parameter() -> None:
     p = GettableParam("base_param", vals=vals.Numbers())
-    p._instrument = named_instrument  # type: ignore[mypy:assignment]
+    p._instrument = named_instrument  # type: ignore[mypy:assignment,ty:invalid-assignment]
     vp = VirtualParameter("test_param", param=p)
 
     assert vp.underlying_instrument is named_instrument  # type: ignore[mypy:comparison-overlap]
