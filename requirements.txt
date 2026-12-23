@@ -297,7 +297,7 @@ pygments==2.21.0
     #   nbconvert
     #   pytest
     #   sphinx
-pyparsing==3.3.3
+pyparsing==3.3.4
     # via matplotlib
 pytest==9.2.0
     # via
