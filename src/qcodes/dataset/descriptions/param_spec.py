@@ -181,7 +181,7 @@ class ParamSpec(_ParamSpecBase):
         )
 
     @classmethod
-    def _from_dict(cls, ser: ParamSpecDict) -> ParamSpec:  # type: ignore[mypy:override]
+    def _from_dict(cls, ser: ParamSpecDict) -> ParamSpec:  # type: ignore[mypy:override,ty:incompatible-method-override]
         """
         Create a ParamSpec instance of the current version
         from a dictionary representation of ParamSpec of some version

@@ -24,7 +24,7 @@ def _make_instrument() -> "Generator[DummyInstrument, None, None]":
             get_cmd=None,
             set_cmd=None,
         )
-        instrument.scaler = ScaledParameter(  # type: ignore[mypy:attr-defined]
+        instrument.scaler = ScaledParameter(  # type: ignore[mypy:attr-defined,ty:missing-attribute]
             instrument.target_parameter, division=1
         )
         yield instrument
@@ -37,7 +37,7 @@ def test_constructor(instrument: DummyInstrument) -> None:
 
     # Require a wrapped parameter
     with pytest.raises(TypeError):
-        ScaledParameter()  # type: ignore[mypy:call-arg]
+        ScaledParameter()  # type: ignore[mypy:call-arg,ty:missing-argument]
 
     # Require a scaling factor
     with pytest.raises(ValueError):

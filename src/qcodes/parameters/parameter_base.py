@@ -492,7 +492,7 @@ class ParameterBase(
         # The bound and default for InstrumentTypeVar_co contain None, but
         # neither mypy (as of v1.19.0) nor ty accept None as the default for a
         # parameter annotated with the type variable itself.
-        instrument: InstrumentTypeVar_co = None,  # type: ignore[mypy:assignment]  # ty: ignore[invalid-parameter-default]
+        instrument: InstrumentTypeVar_co = None,  # type: ignore[mypy:assignment,ty:invalid-parameter-default]
         snapshot_get: bool = True,
         metadata: Mapping[Any, Any] | None = None,
         step: float | None = None,
@@ -1073,7 +1073,7 @@ class ParameterBase(
                 # a list containing only `value`.
                 # The steps are deliberately untyped: ``get_ramp_values`` works
                 # in terms of numbers rather than the parameter's data type.
-                steps: Sequence[Any] = self.get_ramp_values(value, step=self.step)  # type: ignore[mypy:arg-type]
+                steps: Sequence[Any] = self.get_ramp_values(value, step=self.step)  # type: ignore[mypy:arg-type,ty:invalid-argument-type]
 
                 for val_step in steps:
                     # even if the final value is valid we may be generating
