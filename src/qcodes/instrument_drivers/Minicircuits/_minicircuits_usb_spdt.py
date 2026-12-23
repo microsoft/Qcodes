@@ -52,9 +52,10 @@ class MiniCircuitsUsbSPDT(MiniCircuitsSPDTBase):
             kwargs: kwargs to be passed to Instrument class.
 
         """
-        # clr is imported here rather than at module level so that the other
-        # Mini-Circuits drivers in this package can be imported on systems
-        # without pythonnet and a .NET runtime, such as Linux.
+        # The .NET imports are kept local rather than at module level so that
+        # this module, and with it the other Mini-Circuits drivers in this
+        # package, can be imported without pythonnet and a working .NET
+        # install, such as on Linux.
         try:
             import clr  # pyright: ignore[reportMissingTypeStubs,reportMissingImports]  # noqa: PLC0415
         except ImportError:
@@ -66,8 +67,6 @@ class MiniCircuitsUsbSPDT(MiniCircuitsSPDTBase):
             )
 
         # import .net exception so we can catch it below
-        # we keep this import local so that the module can be imported
-        # without a working .net install
         # AddReference is dynamically added to clr so it is not visible to pyright
         # the pyright: ignore is only required if pythonnet is installed.
         clr.AddReference("System.IO")  # pyright: ignore[reportAttributeAccessIssue]
