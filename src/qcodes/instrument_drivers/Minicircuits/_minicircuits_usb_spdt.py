@@ -17,16 +17,6 @@ if TYPE_CHECKING:
 
     from qcodes.instrument import InstrumentBaseKWArgs
 
-try:
-    import clr  # pyright: ignore[reportMissingTypeStubs,reportMissingImports]
-except ImportError:
-    raise ImportError(
-        """Module clr not found. Please obtain it by
-                         installing QCoDeS with the
-                         minicircuits_usb_spdt extra, e.g. by running
-                         pip install qcodes[minicircuits_usb_spdt]"""
-    )
-
 
 class MiniCircuitsUsbSPDTSwitchChannel(
     MiniCircuitsSPDTSwitchChannelBase["MiniCircuitsUsbSPDT"]
@@ -62,6 +52,19 @@ class MiniCircuitsUsbSPDT(MiniCircuitsSPDTBase):
             kwargs: kwargs to be passed to Instrument class.
 
         """
+        # clr is imported here rather than at module level so that the other
+        # Mini-Circuits drivers in this package can be imported on systems
+        # without pythonnet and a .NET runtime, such as Linux.
+        try:
+            import clr  # pyright: ignore[reportMissingTypeStubs,reportMissingImports]  # noqa: PLC0415
+        except ImportError:
+            raise ImportError(
+                """Module clr not found. Please obtain it by
+                         installing QCoDeS with the
+                         minicircuits_usb_spdt extra, e.g. by running
+                         pip install qcodes[minicircuits_usb_spdt]"""
+            )
+
         # import .net exception so we can catch it below
         # we keep this import local so that the module can be imported
         # without a working .net install
