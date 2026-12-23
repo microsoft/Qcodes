@@ -7,7 +7,7 @@ import tempfile
 import time
 import uuid
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from queue import Queue
 from threading import Thread
@@ -147,6 +147,10 @@ _SET_INTERDEPENDENCIES_OVERRIDE_DEPRECATION = (
 # a json inside a 'metadata' column
 
 
+class _BackgroundWriteError(RuntimeError):
+    pass
+
+
 class _BackgroundWriter(Thread):
     """
     Write the results from the DataSet's data queue in a new thread
@@ -159,28 +163,61 @@ class _BackgroundWriter(Thread):
         self.keep_writing = True
 
     def run(self) -> None:
-        self.conn = connect(self.path)
+        self.conn: AtomicConnection | None = None
         self._raw_data_conns: dict[str, AtomicConnection] = {}
 
         while self.keep_writing:
             item = self.queue.get()
-            if item["keys"] == "stop":
-                self.keep_writing = False
-                self.conn.close()
-                for raw_conn in self._raw_data_conns.values():
-                    raw_conn.close()
-            elif item["keys"] == "finalize":
-                _WRITERS[self.path].active_datasets.remove(item["values"])
+            try:
+                if item["keys"] == "stop":
+                    self.keep_writing = False
+                    if self.conn is not None:
+                        self._close_connection(self.conn)
+                    for raw_conn in self._raw_data_conns.values():
+                        self._close_connection(raw_conn)
+                elif item["keys"] == "finalize":
+                    _WRITERS[self.path].active_datasets.remove(item["values"])
+                else:
+                    self._write_item(item)
+            finally:
+                self.queue.task_done()
+
+    def _write_item(self, item: dict[str, Any]) -> None:
+        conn = None
+        try:
+            conn = self._get_conn_for_item(item)
+            self.write_results(conn, item["keys"], item["values"], item["table_name"])
+        except Exception as e:
+            log.exception("Could not commit to database")
+            _WRITERS[self.path].write_errors.setdefault(item["run_id"], e)
+            if conn is not None:
+                self._rollback_or_discard(conn, item.get("results_db_path"))
+
+    def _rollback_or_discard(
+        self, conn: AtomicConnection, results_db_path: str | None
+    ) -> None:
+        try:
+            if conn.in_transaction:
+                conn.rollback()
+        except Exception:
+            log.exception("Could not roll back, closing the database connection")
+            if results_db_path is None:
+                self.conn = None
             else:
-                conn = self._get_conn_for_item(item)
-                self.write_results(
-                    conn, item["keys"], item["values"], item["table_name"]
-                )
-            self.queue.task_done()
+                del self._raw_data_conns[results_db_path]
+            self._close_connection(conn)
+
+    def _close_connection(self, conn: AtomicConnection) -> None:
+        try:
+            conn.close()
+        except Exception:
+            log.exception("Could not close the database connection")
 
     def _get_conn_for_item(self, item: dict[str, Any]) -> AtomicConnection:
         results_db_path = item.get("results_db_path")
         if results_db_path is None:
+            if self.conn is None:
+                self.conn = connect(self.path)
             return self.conn
         if results_db_path not in self._raw_data_conns:
             self._raw_data_conns[results_db_path] = connect_to_raw_data_db(
@@ -216,6 +253,7 @@ class _WriterStatus:
     write_in_background: bool | None
     data_write_queue: Queue[Any]
     active_datasets: set[int]
+    write_errors: dict[int, Exception] = field(default_factory=dict)
 
 
 _WRITERS: dict[str, _WriterStatus] = {}
@@ -908,6 +946,7 @@ class DataSet(BaseDataSet):
 
         self._perform_completion_actions()
         self.completed = True
+        self._raise_background_write_error()
 
     def _perform_completion_actions(self) -> None:
         """
@@ -946,6 +985,7 @@ class DataSet(BaseDataSet):
                 "keys": list(expected_keys),
                 "values": values,
                 "table_name": self.table_name,
+                "run_id": self.run_id,
                 # None means the main database; a separate backend gives the
                 # per-dataset file the background writer should write to.
                 "results_db_path": self._results_backend.results_db_path,
@@ -953,6 +993,14 @@ class DataSet(BaseDataSet):
             writer_status.data_write_queue.put(item)
         else:
             self._results_backend.insert_results(list(expected_keys), values)
+
+    def _raise_background_write_error(self) -> None:
+        error = self._writer_status.write_errors.pop(self.run_id, None)
+        if error is not None:
+            raise _BackgroundWriteError(
+                f"Writing results of run {self.run_id} in the background failed. "
+                "Some results have not been saved."
+            ) from error
 
     def _raise_if_not_writable(self) -> None:
         if self.pristine:
@@ -1510,6 +1558,7 @@ class DataSet(BaseDataSet):
         single values (database).
         """
         self._raise_if_not_writable()
+        self._raise_background_write_error()
         interdeps = self._rundescriber.interdeps
 
         result_parameters = set(result_dict.keys())

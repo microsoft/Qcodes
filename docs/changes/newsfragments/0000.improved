@@ -1,0 +1,7 @@
+Fixed a hang at the end of a measurement run with ``write_in_background=True`` when the
+background writer failed to write data, for example because the database was locked. The
+writer thread now stays alive, and a ``RuntimeError`` with the original error as its cause
+is raised in the measurement thread at the next ``add_result`` or
+``flush_data_to_database``, or, failing that, when the run is marked as completed. The data
+of the failed write is not saved. If the body of the ``with`` block raised, that exception
+propagates unchanged and the write error is only logged.
