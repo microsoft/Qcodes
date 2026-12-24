@@ -94,7 +94,7 @@ h5py==3.16.0
     #   qcodes-loop
 hickle==5.0.4
     # via qcodes-loop
-hypothesis==6.176.1
+hypothesis==6.177.0
     # via qcodes (pyproject.toml)
 idna==3.22
     # via requests
@@ -186,7 +186,7 @@ matplotlib-inline==0.2.2
     #   ipython
 mistune==3.4.0
     # via nbconvert
-mypy==2.4.1
+mypy==2.5.0
     # via qcodes (pyproject.toml)
 mypy-extensions==1.2.0
     # via
@@ -445,7 +445,7 @@ turbohtml==1.17.3
     # via nbconvert
 types-jsonschema==4.26.0.20261006
     # via qcodes (pyproject.toml)
-types-networkx==3.6.1.20261204
+types-networkx==3.6.1.20261216
     # via qcodes (pyproject.toml)
 types-pywin32==312.0.0.20261215
     # via qcodes (pyproject.toml)
@@ -453,7 +453,7 @@ types-requests==2.33.0.20261030
     # via qcodes (pyproject.toml)
 types-tabulate==0.10.0.20261206
     # via qcodes (pyproject.toml)
-types-tqdm==4.70.0.20261215
+types-tqdm==4.70.0.20261216
     # via qcodes (pyproject.toml)
 typing-extensions==4.16.0
     # via
