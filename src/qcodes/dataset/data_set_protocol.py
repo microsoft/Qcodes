@@ -445,11 +445,18 @@ class BaseDataSet(DataSetProtocol, Protocol):
         if not file_path.exists():
             return
         previous_export = self.export_info.export_paths.get(export_type.value)
-        if (
-            previous_export is not None
-            and Path(previous_export).resolve() == file_path.resolve()
-        ):
-            return
+        if previous_export is not None:
+            try:
+                is_previous_export = (
+                    Path(previous_export).resolve() == file_path.resolve()
+                )
+            except (OSError, RuntimeError):
+                # The recorded export path may be stale, e.g. its directory
+                # is now a symlink loop (RuntimeError on Python < 3.13).
+                # If we cannot tell, treat it as a collision and warn.
+                is_previous_export = False
+            if is_previous_export:
+                return
         warnings.warn(
             f"Exporting dataset with GUID {self.guid} overwrites the existing "
             f"file {file_path}, which was not exported from this dataset. "
