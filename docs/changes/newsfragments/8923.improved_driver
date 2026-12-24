@@ -1,0 +1,1 @@
+The Mini-Circuits drivers can now be imported without pythonnet installed, for example on Linux. clr is only imported when a MiniCircuitsUsbSPDT is created.
