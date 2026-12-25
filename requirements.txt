@@ -270,7 +270,7 @@ pillow==13.0.0
     #   qcodes (pyproject.toml)
     #   matplotlib
     #   qcodes
-platformdirs==4.15.1
+platformdirs==4.16.0
     # via jupyter-core
 pluggy==1.7.0
     # via
