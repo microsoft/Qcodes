@@ -451,7 +451,7 @@ types-pywin32==312.0.0.20261215
     # via qcodes (pyproject.toml)
 types-requests==2.33.0.20261030
     # via qcodes (pyproject.toml)
-types-tabulate==0.10.0.20261206
+types-tabulate==0.10.0.20261217
     # via qcodes (pyproject.toml)
 types-tqdm==4.70.0.20261216
     # via qcodes (pyproject.toml)
