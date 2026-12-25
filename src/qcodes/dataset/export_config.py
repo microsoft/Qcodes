@@ -104,7 +104,7 @@ def _expand_export_path(export_path: str, db_location: str | None = None) -> str
         (db_file.stem, db_file.suffix.replace(".", ""))
     )
     # we ignore the rule here since this is actually a manual expansion of the f string
-    return export_path.replace("{db_location}", str(expanded_export_folder))  # noqa: RUF027
+    return export_path.replace("{db_location}", str(expanded_export_folder))
 
 
 def get_data_export_path() -> Path:
