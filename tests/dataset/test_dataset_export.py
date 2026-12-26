@@ -10,7 +10,7 @@ from math import prod
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import h5netcdf  # type: ignore[import-untyped]
+import h5netcdf  # type: ignore[mypy:import-untyped]
 import numpy as np
 import pandas as pd
 import pytest
@@ -2347,7 +2347,7 @@ def test_multi_index_export_with_inferred_parameter(
 ) -> None:
     """Inferred parameters must export correctly when a MultiIndex dim is used."""
     xds = mock_dataset_non_grid_inferred.to_xarray_dataset(
-        use_multi_index=use_multi_index  # pyright: ignore[reportArgumentType]
+        use_multi_index=use_multi_index  # pyright: ignore[reportArgumentType]  # type: ignore[ty:invalid-argument-type]
     )
 
     assert xds.sizes == {"multi_index": 50}
@@ -2371,13 +2371,13 @@ def test_non_unique_multi_index_export_with_inferred_parameter(
 
 def test_multi_index_wrong_option(mock_dataset_non_grid: DataSet) -> None:
     with pytest.raises(ValueError, match="Invalid value for use_multi_index"):
-        mock_dataset_non_grid.to_xarray_dataset(use_multi_index=True)  # pyright: ignore[reportArgumentType]
+        mock_dataset_non_grid.to_xarray_dataset(use_multi_index=True)  # pyright: ignore[reportArgumentType]  # type: ignore[ty:invalid-argument-type]
 
     with pytest.raises(ValueError, match="Invalid value for use_multi_index"):
-        mock_dataset_non_grid.to_xarray_dataset(use_multi_index=False)  # pyright: ignore[reportArgumentType]
+        mock_dataset_non_grid.to_xarray_dataset(use_multi_index=False)  # pyright: ignore[reportArgumentType]  # type: ignore[ty:invalid-argument-type]
 
     with pytest.raises(ValueError, match="Invalid value for use_multi_index"):
-        mock_dataset_non_grid.to_xarray_dataset(use_multi_index="perhaps")  # pyright: ignore[reportArgumentType]
+        mock_dataset_non_grid.to_xarray_dataset(use_multi_index="perhaps")  # pyright: ignore[reportArgumentType]  # type: ignore[ty:invalid-argument-type]
 
 
 def test_geneate_pandas_index() -> None:

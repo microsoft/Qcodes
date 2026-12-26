@@ -73,7 +73,7 @@ def _write_snapshot_to_group(
     existing NetCDF file, using deflate compression unless ``compression_level``
     is 0.
     """
-    import h5netcdf  # type: ignore[import-untyped]
+    import h5netcdf  # type: ignore[mypy:import-untyped]
 
     data = np.frombuffer(snapshot_raw.encode("utf-8"), dtype=np.uint8)
     compression: dict[str, Any] = (

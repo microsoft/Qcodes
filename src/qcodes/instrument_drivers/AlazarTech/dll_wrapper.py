@@ -183,7 +183,7 @@ class WrappedDll(metaclass=DllWrapperMeta):
                 # of it to type. The type checker therefore does not know
                 # that this type has a __supertype__ attribute
                 ret_type = (
-                    ret_type.__supertype__  # type: ignore[attr-defined]
+                    ret_type.__supertype__  # type: ignore[mypy:attr-defined]
                 )
                 c_func.errcheck = _check_error_code
             elif ret_type in (

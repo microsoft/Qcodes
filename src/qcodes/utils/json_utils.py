@@ -4,7 +4,7 @@ import numbers
 from typing import Any
 
 import numpy as np
-import uncertainties  # type: ignore[import-untyped]
+import uncertainties  # type: ignore[mypy:import-untyped]
 
 
 class NumpyJSONEncoder(json.JSONEncoder):

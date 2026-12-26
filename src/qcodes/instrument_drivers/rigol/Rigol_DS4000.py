@@ -190,7 +190,7 @@ class ScopeArray(ArrayParameter):
             format: float
             mode: float
             points: float
-            count: float  # type: ignore[assignment]
+            count: float  # type: ignore[mypy:assignment]
             xincrement: float
             xorigin: float
             xreference: float
