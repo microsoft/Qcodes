@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import warnings
 from math import prod
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -38,6 +39,7 @@ from qcodes.dataset.data_set_in_memory import DataSetInMem
 from qcodes.dataset.descriptions.dependencies import InterDependencies_
 from qcodes.dataset.descriptions.versioning import serialization as serial
 from qcodes.dataset.export_config import DataExportType
+from qcodes.dataset.exporters.export_info import ExportInfo
 from qcodes.dataset.exporters.export_to_pandas import _generate_pandas_index
 from qcodes.dataset.exporters.export_to_xarray import (
     _TARGET_CHUNK_SIZE_BYTES,
@@ -775,6 +777,88 @@ def test_export_from_config_set_name_elements(
     assert os.listdir(path) == [
         f"qcodes_{mock_dataset.captured_run_id}_{mock_dataset.guid}_{mock_dataset.exp_name}_{mock_dataset.sample_name}_{mock_dataset.name}.csv"
     ]
+
+
+@pytest.mark.parametrize("export_type", ["csv", "netcdf"])
+def test_export_warns_when_overwriting_file_from_another_dataset(
+    tmp_path_factory: TempPathFactory,
+    mock_dataset: DataSet,
+    mocker: MockerFixture,
+    export_type: str,
+) -> None:
+    export_dir = tmp_path_factory.mktemp("export")
+    # Without the GUID in the name, a run with the same run id from another
+    # database exports to the same file name (GH #8879).
+    mock_name_elements = mocker.patch(
+        "qcodes.dataset.data_set_protocol.get_data_export_name_elements"
+    )
+    mock_name_elements.return_value = ["captured_run_id"]
+    extension = "csv" if export_type == "csv" else "nc"
+    existing_file = export_dir / f"qcodes_{mock_dataset.captured_run_id}.{extension}"
+    existing_file.write_text("exported from a dataset in another database")
+
+    with pytest.warns(UserWarning, match="which was not exported from this dataset"):
+        mock_dataset.export(export_type=export_type, path=export_dir, prefix="qcodes_")
+
+    assert os.listdir(export_dir) == [existing_file.name]
+
+
+@pytest.mark.parametrize("export_type", ["csv", "netcdf"])
+def test_reexport_of_same_dataset_does_not_warn(
+    tmp_path_factory: TempPathFactory,
+    mock_dataset: DataSet,
+    mocker: MockerFixture,
+    export_type: str,
+) -> None:
+    export_dir = tmp_path_factory.mktemp("export")
+    mock_name_elements = mocker.patch(
+        "qcodes.dataset.data_set_protocol.get_data_export_name_elements"
+    )
+    mock_name_elements.return_value = ["captured_run_id"]
+
+    mock_dataset.export(export_type=export_type, path=export_dir, prefix="qcodes_")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mock_dataset.export(export_type=export_type, path=export_dir, prefix="qcodes_")
+
+    assert len(os.listdir(export_dir)) == 1
+
+
+@pytest.mark.parametrize("export_type", ["csv", "netcdf"])
+def test_export_with_unresolvable_previous_export_path_warns_and_exports(
+    tmp_path_factory: TempPathFactory,
+    mock_dataset: DataSet,
+    mocker: MockerFixture,
+    export_type: str,
+) -> None:
+    # The recorded previous export path cannot be resolved (its directory is
+    # a symlink to itself; Path.resolve raises RuntimeError on Python < 3.13).
+    # This must not block the export to an unrelated destination.
+    base_dir = tmp_path_factory.mktemp("stale_export_info")
+    loop_dir = base_dir / "previous"
+    try:
+        loop_dir.symlink_to(loop_dir, target_is_directory=True)
+    except OSError:
+        pytest.skip("Creating symlinks is not permitted on this system")
+    extension = "csv" if export_type == "csv" else "nc"
+    mock_dataset._set_export_info(
+        ExportInfo({extension: str(loop_dir / f"qcodes_1.{extension}")})
+    )
+
+    mock_name_elements = mocker.patch(
+        "qcodes.dataset.data_set_protocol.get_data_export_name_elements"
+    )
+    mock_name_elements.return_value = ["captured_run_id"]
+    export_dir = base_dir / "exports"
+    export_dir.mkdir()
+    existing_file = export_dir / f"qcodes_{mock_dataset.captured_run_id}.{extension}"
+    existing_file.write_text("exported from a dataset in another database")
+
+    with pytest.warns(UserWarning, match="which was not exported from this dataset"):
+        mock_dataset.export(export_type=export_type, path=export_dir, prefix="qcodes_")
+
+    assert existing_file.read_bytes() != b"exported from a dataset in another database"
+    assert mock_dataset.export_info.export_paths[extension] == str(existing_file)
 
 
 def test_same_setpoint_warning_for_df_two_params_with_different_setpoints(
