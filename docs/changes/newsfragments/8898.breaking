@@ -1,0 +1,11 @@
+A snapshot of the ``Keithley7510`` no longer holds values for the readings of its sense
+submodules, ``system_errors`` and the buffer's ``setpoints``. Previously it triggered a reading
+for each and removed an error from the event log. The digitize ``count`` and
+``digitize_trigger`` appear as last set or read, since a snapshot no longer queries them. The
+``raw_value`` of ``sense_function`` and ``digi_sense_function`` in a snapshot no longer has
+quotes, e.g. ``VOLT:DC`` instead of ``"VOLT:DC"``.
+
+``Keithley7510.digi_sense_function('None')`` now raises ``ValueError``. Previously it sent a
+command that the instrument refused. To leave digitizing, set ``sense_function``, e.g.
+``dmm.sense_function('voltage')``. The ``_digi_sense_None`` submodule, which had no working
+settings, is removed.
