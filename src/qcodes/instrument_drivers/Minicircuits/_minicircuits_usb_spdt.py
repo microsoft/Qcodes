@@ -17,16 +17,6 @@ if TYPE_CHECKING:
 
     from qcodes.instrument import InstrumentBaseKWArgs
 
-try:
-    import clr  # pyright: ignore[reportMissingTypeStubs,reportMissingImports]
-except ImportError:
-    raise ImportError(
-        """Module clr not found. Please obtain it by
-                         installing QCoDeS with the
-                         minicircuits_usb_spdt extra, e.g. by running
-                         pip install qcodes[minicircuits_usb_spdt]"""
-    )
-
 
 class MiniCircuitsUsbSPDTSwitchChannel(
     MiniCircuitsSPDTSwitchChannelBase["MiniCircuitsUsbSPDT"]
@@ -62,9 +52,21 @@ class MiniCircuitsUsbSPDT(MiniCircuitsSPDTBase):
             kwargs: kwargs to be passed to Instrument class.
 
         """
+        # The .NET imports are kept local rather than at module level so that
+        # this module, and with it the other Mini-Circuits drivers in this
+        # package, can be imported without pythonnet and a working .NET
+        # install, such as on Linux.
+        try:
+            import clr  # pyright: ignore[reportMissingTypeStubs,reportMissingImports]  # noqa: PLC0415
+        except ImportError:
+            raise ImportError(
+                """Module clr not found. Please obtain it by
+                         installing QCoDeS with the
+                         minicircuits_usb_spdt extra, e.g. by running
+                         pip install qcodes[minicircuits_usb_spdt]"""
+            )
+
         # import .net exception so we can catch it below
-        # we keep this import local so that the module can be imported
-        # without a working .net install
         # AddReference is dynamically added to clr so it is not visible to pyright
         # the pyright: ignore is only required if pythonnet is installed.
         clr.AddReference("System.IO")  # pyright: ignore[reportAttributeAccessIssue]
