@@ -1,0 +1,3 @@
+Instruments, their submodules and ``ChannelTuple`` have an attribute ``snapshot_exclude``, as
+parameters do. A driver can set it at any time, for example to leave the submodules of inactive
+modes out of the snapshot.
