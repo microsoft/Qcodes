@@ -375,6 +375,10 @@ def _merge_data_single_param(
         (merged_data, new_write_status) = _insert_into_data_dict(
             existing_values, new_values, single_tree_write_status, shape=shape
         )
+    elif existing_values is not None and existing_values.size != 0:
+        # no new values for this parameter so keep what is already there
+        merged_data = existing_values
+        new_write_status = single_tree_write_status
     elif new_values is not None or shape is not None:
         (merged_data, new_write_status) = _create_new_data_dict(new_values, shape)
     elif existing_values is not None or (shape is None and new_values is None):
@@ -460,6 +464,12 @@ def _insert_into_data_dict(
                 np.append(existing_values.flatten(), new_values.flatten(), axis=0),
                 new_write_status,
             )
+        elif write_status == 0 and not np.can_cast(
+            new_values.dtype, existing_values.dtype
+        ):
+            # nothing is written yet so existing_values is only a placeholder
+            # filled with NaN. It is of type float and cannot hold these values.
+            return _create_new_data_dict(new_values, existing_values.shape)
         else:
             existing_values.ravel()[write_status:new_write_status] = new_values.ravel()
             return existing_values, new_write_status
