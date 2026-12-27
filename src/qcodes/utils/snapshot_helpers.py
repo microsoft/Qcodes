@@ -1,5 +1,7 @@
 from typing import Any, NamedTuple
 
+import numpy as np
+
 # Unbound parameters or Instrument parameters
 ParameterKey = str | tuple[str, str]
 
@@ -33,6 +35,16 @@ def extract_param_values(snapshot: Snapshot) -> dict[ParameterKey, Any]:
     return parameters
 
 
+def _values_differ(left: Any, right: Any) -> bool:
+    """
+    Compare two parameter values. ``!=`` on arrays gives an array and not a
+    single bool, so arrays are compared as a whole.
+    """
+    if isinstance(left, np.ndarray) or isinstance(right, np.ndarray):
+        return not np.array_equal(left, right)
+    return left != right
+
+
 def diff_param_values(
     left_snapshot: Snapshot, right_snapshot: Snapshot
 ) -> ParameterDiff:
@@ -56,6 +68,6 @@ def diff_param_values(
         changed={
             key: (left_params[key], right_params[key])
             for key in common_keys
-            if left_params[key] != right_params[key]
+            if _values_differ(left_params[key], right_params[key])
         },
     )
