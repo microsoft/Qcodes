@@ -10,7 +10,6 @@ from .parameter_base import (
     ParamDataType,
     ParameterBase,
     ParameterBaseKWArgs,
-    ParamRawDataType,
 )
 
 if TYPE_CHECKING:
@@ -128,9 +127,30 @@ class DelegateGroup(Group):
     def get_parameters(self) -> Any:
         return self._formatter(*(_p.get() for _p in self.parameters.values()))
 
-    def _set_from_dict(self, calling_dict: Mapping[str, ParamRawDataType]) -> None:
-        for name, p in list(self.parameters.items()):
-            p.set(calling_dict[name])
+    def set_parameters(self, parameters_dict: Mapping[str, ParamDataType]) -> None:
+        """
+        Sets one or more parameters within the group to the given values.
+
+        Each parameter has its own source, so unlike in a :class:`.Group`,
+        which sets all of its parameters with one command, the parameters that
+        are not in the dictionary are not set.
+
+        Args:
+            parameters_dict: The dictionary of one or more parameters within
+                the group with the corresponding values to be set.
+
+        """
+        if not parameters_dict:
+            raise RuntimeError(
+                "Provide at least one group parameter and its value to be set."
+            )
+        unknown_names = parameters_dict.keys() - self.parameters.keys()
+        if unknown_names:
+            raise KeyError(f"No parameter(s) {sorted(unknown_names)} in {self.name}")
+
+        for name, p in self.parameters.items():
+            if name in parameters_dict:
+                p.set(parameters_dict[name])
 
     @property
     def source_parameters(self) -> tuple[Parameter | None, ...]:
