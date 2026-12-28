@@ -5,7 +5,9 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from qcodes.metadatable import Metadatable
-from qcodes.utils import diff_param_values
+from qcodes.parameters import ManualParameter, Parameter
+from qcodes.station import Station
+from qcodes.utils import diff_param_values, extract_param_values
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -127,3 +129,15 @@ def test_instrument_diff() -> None:
     assert diff.changed == {}
     assert diff.left_only == {}
     assert diff.right_only == {"pi": 3.1}
+
+
+def test_extract_param_values_station_parameter_without_value() -> None:
+    station = Station(default=False)
+    station.add_component(ManualParameter("with_value", initial_value=1))
+    station.add_component(
+        Parameter("without_value", get_cmd=lambda: 2, snapshot_value=False)
+    )
+
+    values = extract_param_values({"station": station.snapshot()})
+
+    assert values == {"with_value": 1}
