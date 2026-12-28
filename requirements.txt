@@ -61,7 +61,7 @@ dask==2026.11.0
     # via
     #   qcodes (pyproject.toml)
     #   qcodes
-debugpy==1.8.22
+debugpy==1.8.23
     # via ipykernel
 defusedxml==0.7.1
     # via nbconvert
