@@ -1,3 +1,4 @@
+import warnings
 from enum import IntFlag
 from itertools import takewhile
 from typing import (
@@ -17,6 +18,7 @@ from qcodes.instrument import (
     VisaInstrumentKWArgs,
 )
 from qcodes.parameters import Group, GroupParameter, Parameter
+from qcodes.utils import QCoDeSDeprecationWarning
 from qcodes.validators import Enum, Numbers, PermissiveInts
 
 if TYPE_CHECKING:
@@ -24,6 +26,9 @@ if TYPE_CHECKING:
     from typing import Unpack
 
     from qcodes.instrument.channel import ChannelTuple
+
+_LOOP_2_OUTPUT_RANGES = {"Off": "0", "On": "1"}
+_LOOP_2_DEPRECATED_ON_LABEL = "Low (2.5W)"
 
 
 def _read_curve_file(curve_file: TextIO) -> dict[Any, Any]:
@@ -465,18 +470,29 @@ class LakeshoreModel325Heater(InstrumentChannel):
             get_cmd=f"PID? {self._loop}",
         )
 
-        # the 25 W high range is only available on loop 1
-        output_ranges = {"Off": "0", "Low (2.5W)": "1"}
+        self.output_range: Parameter[str, Self]
         if self._loop == 1:
-            output_ranges["High (25W)"] = "2"
-
-        self.output_range: Parameter[str, Self] = self.add_parameter(
-            "output_range",
-            set_cmd=f"RANGE {self._loop}, {{}}",
-            get_cmd=f"RANGE? {self._loop}",
-            val_mapping=output_ranges,
-        )
-        """Parameter output_range"""
+            self.output_range = self.add_parameter(
+                "output_range",
+                set_cmd=f"RANGE {self._loop}, {{}}",
+                get_cmd=f"RANGE? {self._loop}",
+                val_mapping={"Off": "0", "Low (2.5W)": "1", "High (25W)": "2"},
+            )
+        else:
+            # Loop 2 is a single range output that can only be switched
+            # "Off" (0) or "On" (1). It used to be labelled "Low (2.5W)",
+            # which is still accepted when setting but deprecated.
+            self.output_range = self.add_parameter(
+                "output_range",
+                set_cmd=self._set_loop_2_output_range,
+                get_cmd=f"RANGE? {self._loop}",
+                get_parser=self._parse_loop_2_output_range,
+                vals=Enum(*_LOOP_2_OUTPUT_RANGES, _LOOP_2_DEPRECATED_ON_LABEL),
+            )
+        """
+        Heater range. Loop 1 can be set to "Off", "Low (2.5W)" or
+        "High (25W)". Loop 2 can be set to "Off" or "On".
+        """
 
         self.setpoint: Parameter[float, Self] = self.add_parameter(
             "setpoint",
@@ -534,6 +550,23 @@ class LakeshoreModel325Heater(InstrumentChannel):
             unit="%",
         )
         """Parameter heater_output"""
+
+    def _set_loop_2_output_range(self, value: str) -> None:
+        if value == _LOOP_2_DEPRECATED_ON_LABEL:
+            warnings.warn(
+                f"The {_LOOP_2_DEPRECATED_ON_LABEL!r} value of the loop 2 "
+                "output_range is deprecated, since loop 2 has a single range. "
+                "Use 'On' instead.",
+                QCoDeSDeprecationWarning,
+                stacklevel=2,
+            )
+            value = "On"
+        self.write(f"RANGE {self._loop}, {_LOOP_2_OUTPUT_RANGES[value]}")
+
+    @staticmethod
+    def _parse_loop_2_output_range(raw_value: str) -> str:
+        inverse = {int(v): k for k, v in _LOOP_2_OUTPUT_RANGES.items()}
+        return inverse[int(raw_value)]
 
 
 class LakeshoreModel325(VisaInstrument):
