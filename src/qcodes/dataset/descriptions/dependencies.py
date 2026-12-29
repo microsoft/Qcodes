@@ -135,6 +135,9 @@ class InterDependencies_:  # noqa: PLW1641
     def _validate_no_chained_dependencies(self, interdeps: ParamSpecTree) -> None:
         for node, in_degree in self._dependency_subgraph.in_degree:
             out_degree = self._dependency_subgraph.out_degree(node)
+            assert isinstance(out_degree, int)
+            # out_degree returns the specific degree of the node when called with a single node
+            # but a dict when calling with a dict. The type annotations don't fully capture that
             if in_degree > 0 and out_degree > 0:
                 depends_on_nodes = list(self._dependency_subgraph.successors(node))
                 depended_on_nodes = list(self._dependency_subgraph.predecessors(node))
@@ -331,6 +334,9 @@ class InterDependencies_:  # noqa: PLW1641
         to this instance, but has the given parameter removed.
         """
         paramspec_in_degree = self.graph.in_degree(paramspec.name)
+        assert isinstance(paramspec_in_degree, int)
+        # in_degree returns the specific degree of the node when called with a single node
+        # but a dict when calling with a dict. The type annotations don't fully capture that
         if paramspec_in_degree > 0:
             raise ValueError(
                 f"Cannot remove {paramspec.name}, other parameters depend on or are inferred from it"
