@@ -10,6 +10,7 @@ import numpy.typing as npt
 import pytest
 from hypothesis import HealthCheck, given, settings
 
+from qcodes.dataset.data_set_protocol import DataSetType
 from qcodes.dataset.descriptions.detect_shapes import detect_shape_of_measurement
 from qcodes.dataset.measurements import Measurement
 
@@ -992,6 +993,104 @@ def test_cache_2d_shape(
         flatten=cache_size == "too_small",
         clip=cache_size == "too_large",
     )
+
+
+@pytest.mark.parametrize(
+    "dataset_class", [DataSetType.DataSet, DataSetType.DataSetInMem]
+)
+def test_cache_shape_with_separately_added_parameters(
+    experiment: Experiment, dataset_class: DataSetType
+) -> None:
+    """
+    Adding a result for one parameter must not change what the cache holds
+    for the parameters that are not part of that result.
+    """
+    meas = Measurement()
+    meas.register_custom_parameter("x")
+    meas.register_custom_parameter("y")
+    meas.register_custom_parameter("slow", setpoints=("x",))
+    meas.register_custom_parameter("fast", setpoints=("x", "y"))
+    meas.set_shapes({"slow": (3,), "fast": (3, 2)})
+
+    with meas.run(dataset_class=dataset_class) as datasaver:
+        for x in range(3):
+            datasaver.add_result(("x", x), ("slow", 100.0 + x))
+            for y in range(2):
+                datasaver.add_result(("x", x), ("y", y), ("fast", 10.0 * x + y))
+
+    data = datasaver.dataset.cache.data()
+
+    assert set(data) == {"slow", "fast"}
+    np.testing.assert_array_equal(data["slow"]["slow"], [100, 101, 102])
+    np.testing.assert_array_equal(data["slow"]["x"], [0, 1, 2])
+    np.testing.assert_array_equal(data["fast"]["fast"], [[0, 1], [10, 11], [20, 21]])
+    np.testing.assert_array_equal(data["fast"]["x"], [[0, 0], [1, 1], [2, 2]])
+    np.testing.assert_array_equal(data["fast"]["y"], [[0, 1], [0, 1], [0, 1]])
+
+
+@pytest.mark.parametrize(
+    ("paramtype", "values"),
+    [("numeric", [1, 2.5]), ("complex", [1 + 1j, 2 + 2j]), ("text", ["a", "bc"])],
+)
+def test_cache_shape_keeps_type_of_parameter_added_later(
+    experiment: Experiment, paramtype: str, values: list[Any]
+) -> None:
+    meas = Measurement()
+    meas.register_custom_parameter("x")
+    meas.register_custom_parameter("first", setpoints=("x",))
+    meas.register_custom_parameter("later", setpoints=("x",), paramtype=paramtype)
+    meas.set_shapes({"first": (2,), "later": (2,)})
+
+    with meas.run() as datasaver:
+        datasaver.add_result(("x", 0), ("first", 1))
+        datasaver.add_result(("x", 1), ("first", 2.0))
+        for x, value in enumerate(values):
+            datasaver.add_result(("x", x), ("later", value))
+
+    data = datasaver.dataset.cache.data()
+    np.testing.assert_array_equal(data["first"]["first"], [1, 2])
+    np.testing.assert_array_equal(data["later"]["later"], values)
+    np.testing.assert_array_equal(data["later"]["x"], [0, 1])
+
+
+@pytest.mark.parametrize(
+    "dataset_class", [DataSetType.DataSet, DataSetType.DataSetInMem]
+)
+def test_cache_shape_before_all_parameters_have_results(
+    experiment: Experiment, dataset_class: DataSetType
+) -> None:
+    meas = Measurement()
+    meas.register_custom_parameter("x")
+    meas.register_custom_parameter("first", setpoints=("x",))
+    meas.register_custom_parameter("later", setpoints=("x",))
+    meas.set_shapes({"first": (3,), "later": (3,)})
+
+    with meas.run(dataset_class=dataset_class) as datasaver:
+        for x in range(3):
+            datasaver.add_result(("x", x), ("first", 1.0 + x))
+
+        data = datasaver.dataset.cache.data()
+        np.testing.assert_array_equal(data["first"]["first"], [1, 2, 3])
+        np.testing.assert_array_equal(data["later"]["later"], [np.nan] * 3)
+
+
+def test_cache_shape_with_inferred_parameter_missing_in_a_result(
+    experiment: Experiment,
+) -> None:
+    meas = Measurement()
+    meas.register_custom_parameter("x")
+    meas.register_custom_parameter("signal", setpoints=("x",))
+    meas.register_custom_parameter("inferred", basis=("signal",))
+    meas.set_shapes({"signal": (3,)})
+
+    with meas.run() as datasaver:
+        datasaver.add_result(("x", 0), ("signal", 1.0), ("inferred", 10.0))
+        datasaver.add_result(("x", 1), ("signal", 2.0))
+        datasaver.add_result(("x", 2), ("signal", 3.0), ("inferred", 30.0))
+
+    data = datasaver.dataset.cache.data()
+    np.testing.assert_array_equal(data["signal"]["signal"], [1, 2, 3])
+    np.testing.assert_array_equal(data["signal"]["inferred"], [10, np.nan, 30])
 
 
 def _assert_completed_cache_is_as_expected(

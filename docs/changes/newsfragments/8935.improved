@@ -1,0 +1,5 @@
+Fix the in-memory cache of a dataset with shapes set via ``Measurement.set_shapes`` when parameters
+are added in separate ``add_result`` calls. Adding a result for one parameter reset the values already
+cached for the other parameters to ``NaN``, so they were missing from ``dataset.cache``, from
+``plot_dataset`` of that dataset and from a ``DataSetInMem``. A complex or text dependent
+parameter that gets its first result after another parameter now also keeps its type in the cache.
