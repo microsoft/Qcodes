@@ -29,6 +29,7 @@ import qcodes.validators as vals
 from qcodes.dataset.data_set import (
     _SUBSCRIBERS_WITH_BACKGROUND_WRITING_ERROR,
     DataSet,
+    _BackgroundWriteError,
     load_by_guid,
 )
 from qcodes.dataset.data_set_in_memory import DataSetInMem
@@ -155,6 +156,7 @@ class DataSaver:
         # self._results will be filled by add_result
         self._results: list[dict[str, VALUE]] = []
         self._last_save_time = perf_counter()
+        self._defer_write_errors = False
         self._known_dependencies: dict[str, list[str]] = {}
         self.parent_datasets: list[DataSetProtocol] = []
         self._registered_parameters = registered_parameters
@@ -525,6 +527,8 @@ class DataSaver:
 
         """
         self.dataset._flush_data_to_database(block=block)
+        if isinstance(self.dataset, DataSet) and not self._defer_write_errors:
+            self.dataset._raise_background_write_error()
 
     def export_data(self) -> None:
         """Export data at end of measurement as per export_type
@@ -797,6 +801,7 @@ class Runner:
         ):
             add_result_time = self.datasaver._add_result_time_ns
             self._span.set_attribute("qcodes_add_result_time_ms", add_result_time / 1e6)
+            self.datasaver._defer_write_errors = True
             self.datasaver.flush_data_to_database(block=True)
 
             # perform the "teardown" events
@@ -826,7 +831,15 @@ class Runner:
             # finishing the measurement
             # Note that the completion of a dataset entails waiting for the
             # write thread to terminate (iff the write thread has been started)
-            self.ds.mark_completed()
+            try:
+                self.ds.mark_completed()
+            except _BackgroundWriteError:
+                if exception_type is None:
+                    raise
+                log.exception(
+                    "Some results of measurement with guid: %s have not been saved",
+                    self.ds.guid,
+                )
             if get_data_export_automatic():
                 self.datasaver.export_data()
             log.info(
