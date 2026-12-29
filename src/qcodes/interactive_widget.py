@@ -11,7 +11,7 @@ from functools import partial, reduce
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from ipywidgets import (  # type: ignore[import-untyped]
+from ipywidgets import (  # type: ignore[mypy:import-untyped]
     HTML,
     Box,
     Button,

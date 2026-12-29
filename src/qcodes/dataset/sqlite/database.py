@@ -146,7 +146,7 @@ def _register_numpy_sqlite_adapters_and_converters() -> None:
 
     for complex_type in complex_types:
         # https://github.com/python/typeshed/issues/2429
-        sqlite3.register_adapter(complex_type, _adapt_complex)  # type: ignore[arg-type]
+        sqlite3.register_adapter(complex_type, _adapt_complex)  # type: ignore[mypy:arg-type]
     sqlite3.register_converter("complex", _convert_complex)
 
 

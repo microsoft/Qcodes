@@ -8,7 +8,7 @@ from unittest.mock import patch
 import ipykernel.ipkernel  # noqa:  F401
 import matplotlib
 import pytest
-from ipywidgets import (  # type: ignore[import-untyped]
+from ipywidgets import (  # type: ignore[mypy:import-untyped]
     HTML,
     Button,
     GridspecLayout,
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from unittest.mock import MagicMock
 
-    from ipywidgets import Box  # type: ignore[import-untyped]
+    from ipywidgets import Box  # type: ignore[mypy:import-untyped]
 
     from qcodes.dataset.data_set import DataSet
 

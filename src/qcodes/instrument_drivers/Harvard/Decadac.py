@@ -127,12 +127,12 @@ class DacReader:
         val = 0
         for i in range(count):
             # Set DAC to point to address
-            ret = int(self._dac_parse(self.ask_raw(f"A{addr};")))  # type: ignore[attr-defined]
+            ret = int(self._dac_parse(self.ask_raw(f"A{addr};")))  # type: ignore[mypy:attr-defined]
             if ret != addr:
                 raise HarvardDecadacException(f"Failed to set EEPROM address {addr}.")
             val += int(
                 self._dac_parse(
-                    self.ask_raw(  # type: ignore[attr-defined]
+                    self.ask_raw(  # type: ignore[mypy:attr-defined]
                         query_command
                     )
                 )
@@ -179,13 +179,13 @@ class DacReader:
 
         # Write the value to the DAC
         # Set DAC to point to address
-        ret = int(self._dac_parse(self.ask_raw(f"A{addr};")))  # type: ignore[attr-defined]
+        ret = int(self._dac_parse(self.ask_raw(f"A{addr};")))  # type: ignore[mypy:attr-defined]
         if ret != addr:
             raise HarvardDecadacException(f"Failed to set EEPROM address {addr}.")
-        self.ask_raw(f"{write_command}{val};")  # type: ignore[attr-defined]
+        self.ask_raw(f"{write_command}{val};")  # type: ignore[mypy:attr-defined]
         # Check the write was successful
         if (
-            int(self._dac_parse(self.ask_raw(query_command))) != val  # type: ignore[attr-defined]
+            int(self._dac_parse(self.ask_raw(query_command))) != val  # type: ignore[mypy:attr-defined]
         ):
             raise HarvardDecadacException(
                 f"Failed to write value ({val}) to address {addr}."
@@ -506,7 +506,7 @@ class HarvardDecadac(VisaInstrument, DacReader):
     # get_idn below returns the serial number and hardware version as
     # integers, so IDN does too. Like the override of get_idn, this is
     # incompatible with Instrument.
-    IDN: "Parameter[dict[str, int], Self]"  # type: ignore[assignment]
+    IDN: "Parameter[dict[str, int], Self]"  # type: ignore[mypy:assignment]
     """
     IDN parameter. Since the DAC does not support ``*IDN``, it only
     contains the serial number and hardware version, as integers.
@@ -593,7 +593,7 @@ class HarvardDecadac(VisaInstrument, DacReader):
             while chan.slope.get():
                 pass
 
-    def get_idn(self) -> dict[str, int]:  # type: ignore[override]
+    def get_idn(self) -> dict[str, int]:  # type: ignore[mypy:override]
         """
         Attempt to identify the dac. Since we don't have standard SCPI
         commands, ``*IDN`` will do nothing on this DAC.
