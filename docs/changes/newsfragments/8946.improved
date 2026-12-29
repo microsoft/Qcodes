@@ -1,0 +1,3 @@
+Setting a ``GroupedParameter`` now converts each value once. The scale, offset, ``val_mapping`` and
+parsers of the parameters in its ``DelegateGroup`` were applied twice before. Parameters that are
+not given are no longer written, where they used to be set to their cached value, converted once more.
