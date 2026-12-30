@@ -227,6 +227,14 @@ def get_1D_plottype(xpoints: npt.NDArray, ypoints: npt.NDArray) -> str:
         return datatype_from_setpoints_1d(xpoints)
 
 
+def _all_identical(setpoints: npt.NDArray) -> bool:
+    """
+    Are all setpoints identical, apart from rounding errors? The tolerance is
+    only relative, so that sweeps over e.g. nanoseconds are not seen as identical.
+    """
+    return bool(np.allclose(setpoints, setpoints[0], rtol=1e-12, atol=0))
+
+
 def datatype_from_setpoints_1d(setpoints: npt.NDArray) -> str:
     """
     Figure out what type of visualisation is proper for the
@@ -243,7 +251,7 @@ def datatype_from_setpoints_1d(setpoints: npt.NDArray) -> str:
         A string representing the plot type as described above
 
     """
-    if np.allclose(setpoints, setpoints[0]):
+    if _all_identical(setpoints):
         return "1D_point"
     else:
         return "1D_line"
@@ -305,8 +313,8 @@ def datatype_from_setpoints_2d(xpoints: npt.NDArray, ypoints: npt.NDArray) -> st
 
     # First check whether all setpoints are identical along
     # any dimension
-    x_all_the_same = np.allclose(xpoints, xpoints[0])
-    y_all_the_same = np.allclose(ypoints, ypoints[0])
+    x_all_the_same = _all_identical(xpoints)
+    y_all_the_same = _all_identical(ypoints)
 
     if x_all_the_same or y_all_the_same:
         return "2D_point"

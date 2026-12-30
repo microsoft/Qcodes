@@ -1,0 +1,1 @@
+``plot_dataset`` now draws sweeps with small steps, e.g. over nanoseconds, as lines and heatmaps instead of scatter plots.
