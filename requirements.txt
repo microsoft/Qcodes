@@ -288,7 +288,7 @@ pyarrow==27.0.0
     #   qcodes
 pyelftools==0.33
     # via zhinst-toolkit
-pygments==2.21.0
+pygments==2.21.1
     # via
     #   accessible-pygments
     #   furo
