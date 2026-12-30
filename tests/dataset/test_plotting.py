@@ -10,6 +10,7 @@ from numpy.testing import assert_allclose
 from pytest import FixtureRequest
 
 import qcodes as qc
+from qcodes.dataset.data_export import get_1D_plottype, get_2D_plottype
 from qcodes.dataset.descriptions.detect_shapes import detect_shape_of_measurement
 from qcodes.dataset.measurements import Measurement
 from qcodes.dataset.plotting import (
@@ -449,3 +450,24 @@ def test_plot_dataset_parameters(
         # actual data and plotted not exactly equal (?)
         # so check for very small diff
         assert_allclose(np.array(plotted), data, rtol=1e-10)
+
+
+@pytest.mark.parametrize(
+    "setpoints",
+    [np.linspace(0, 10e-9, 11), np.linspace(5e9 - 10e3, 5e9 + 10e3, 11)],
+    ids=["nanoseconds", "small span at a high frequency"],
+)
+def test_plottype_of_sweep_with_small_steps(setpoints: "NDArray[np.float64]") -> None:
+    x, y = (grid.ravel() for grid in np.meshgrid(setpoints, setpoints))
+
+    assert get_1D_plottype(setpoints, setpoints) == "1D_line"
+    assert get_2D_plottype(x, y, x) == "2D_grid"
+
+
+def test_plottype_of_identical_setpoints() -> None:
+    # 0.1 + 0.2 is not exactly 0.3
+    x = np.array([0.3, 0.1 + 0.2, 0.3]) * 1e-9
+    y = np.array([0.0, 1.0, 2.0])
+
+    assert get_1D_plottype(x, y) == "1D_point"
+    assert get_2D_plottype(x, y, y) == "2D_point"
