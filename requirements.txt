@@ -505,11 +505,11 @@ zhinst-core==26.10.0.988
     # via
     #   zhinst-toolkit
     #   zhinst-utils
-zhinst-qcodes==0.8.3
+zhinst-qcodes==0.8.4
     # via qcodes (pyproject.toml)
 zhinst-timing-models==26.10.0
     # via zhinst-utils
-zhinst-toolkit==1.5.0
+zhinst-toolkit==1.6.0
     # via zhinst-qcodes
 zhinst-utils==0.8.0
     # via zhinst-toolkit
