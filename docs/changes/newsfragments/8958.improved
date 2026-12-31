@@ -1,0 +1,1 @@
+``apply_color_scale_limits`` now accepts 0 as a limit. Before, a limit of 0 was ignored.
