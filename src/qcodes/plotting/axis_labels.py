@@ -82,7 +82,9 @@ def find_scale_and_prefix(data: npt.NDArray, unit: str) -> tuple[str, int]:
         tuple of prefix and exponential scale
 
     """
-    maxval = np.nanmax(np.abs(data))
+    abs_data = np.abs(data)
+    # there is nothing to scale if all values are missing
+    maxval = 0.0 if np.all(np.isnan(abs_data)) else np.nanmax(abs_data)
     if unit in _UNITS_FOR_RESCALING:
         for threshold, scale in _THRESHOLDS.items():
             if maxval == 0.0:
