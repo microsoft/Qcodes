@@ -1,0 +1,1 @@
+Extending a ``SweepFixedValues`` with another one and then reversing it no longer changes the snapshot of the other one.
