@@ -1,0 +1,1 @@
+``find_scale_and_prefix`` no longer picks the prefix ``Y`` when all values are NaN, and accepts empty arrays.
