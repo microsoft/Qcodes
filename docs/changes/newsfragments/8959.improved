@@ -1,0 +1,1 @@
+``FieldVector.from_homogeneous`` no longer changes the array passed to it, and accepts integer arrays.
