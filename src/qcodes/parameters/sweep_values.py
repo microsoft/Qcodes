@@ -316,7 +316,8 @@ class SweepFixedValues(SweepValues):
                 )
             # these values are already validated
             self._values.extend(new_values._values)
-            self._value_snapshot.extend(new_values._value_snapshot)
+            # copy, since reverse() changes the snapshot in place
+            self._value_snapshot.extend(deepcopy(new_values._value_snapshot))
         elif is_sequence(new_values):
             self.validate(new_values)
             self._values.extend(new_values)
