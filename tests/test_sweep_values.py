@@ -149,6 +149,23 @@ def test_snapshot(c0: Parameter) -> None:
     ]
 
 
+def test_extend_does_not_share_snapshot(c0: Parameter) -> None:
+    sv = c0[0:3:1]
+    other = c0[5:8:1]
+    sv.extend(other)
+    sv.reverse()
+
+    assert sv.snapshot()["values"] == [
+        {"first": 7, "last": 5, "num": 3, "type": "linear"},
+        {"first": 2, "last": 0, "num": 3, "type": "linear"},
+    ]
+    # reversing the extended sweep must not change the other one
+    assert list(other) == [5, 6, 7]
+    assert other.snapshot()["values"] == [
+        {"first": 5, "last": 7, "num": 3, "type": "linear"}
+    ]
+
+
 def test_repr(c0: Parameter) -> None:
     sv = c0[0]
     assert repr(sv) == (
