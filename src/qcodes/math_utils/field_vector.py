@@ -459,5 +459,6 @@ class FieldVector:
         # This definition has the consequence that for any w,
         # w * [x, y, z, s] == [x, y, z, s].
         # Thus, we start by rescaling such that s == 1.
-        hvec /= hvec[-1]
+        # A new array is used, so that the array of the caller is not changed.
+        hvec = hvec / hvec[-1]
         return cls(x=hvec[0], y=hvec[1], z=hvec[2])

@@ -7,6 +7,7 @@ import json
 from functools import partial
 
 import numpy as np
+import pytest
 from hypothesis import given, settings
 from hypothesis.strategies import floats, tuples
 
@@ -237,3 +238,13 @@ def test_repr_formats() -> None:
     for fmt, prefix in expected.items():
         fv.repr_format = fmt
         assert repr(fv).startswith(prefix)
+
+
+@pytest.mark.parametrize("dtype", [int, float])
+def test_from_homogeneous_does_not_change_the_input(dtype: type) -> None:
+    h_vec = np.array([2, 4, 6, 2], dtype=dtype)
+
+    vec = FieldVector.from_homogeneous(h_vec)
+
+    assert vec.get_components(*"xyz") == [1, 2, 3]
+    np.testing.assert_array_equal(h_vec, [2, 4, 6, 2])
