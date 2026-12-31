@@ -444,6 +444,17 @@ class InstrumentBase(MetadatableWithName, DelegateAttributes):
             raise KeyError(f"Duplicate submodule name {name}")
         if not isinstance(submodule, Metadatable):
             raise TypeError("Submodules must be metadatable.")
+        # properties are allowed, as for parameters, since a property may
+        # wrap the submodule of the same name to define an interface
+        is_property = isinstance(getattr(self.__class__, name, None), property)
+        if not is_property:
+            existing_attribute = getattr(self, name, None)
+            # it may already hold this submodule, or None as a placeholder
+            if existing_attribute is not None and existing_attribute is not submodule:
+                warnings.warn(
+                    f"Submodule {name} overrides an attribute of the same name on "
+                    f"instrument {self}. This will be an error in the future.",
+                )
         self.submodules[name] = submodule
 
         if isinstance(submodule, collections.abc.Sequence):

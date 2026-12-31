@@ -323,6 +323,52 @@ def test_add_remove_f_p(testdummy: DummyInstrument) -> None:
     assert isinstance(dac1, Parameter)
 
 
+def test_submodule_named_like_parameter_warns(testdummy: DummyInstrument) -> None:
+    with pytest.warns(
+        UserWarning,
+        match="Submodule dac1 overrides an attribute of the same name on instrument",
+    ):
+        testdummy.add_submodule("dac1", InstrumentModule(testdummy, "dac1"))
+
+
+def test_submodule_named_like_method_warns(testdummy: DummyInstrument) -> None:
+    with pytest.warns(
+        UserWarning,
+        match="Submodule close overrides an attribute of the same name on instrument",
+    ):
+        testdummy.add_submodule("close", InstrumentModule(testdummy, "close"))
+
+
+class _InstrumentWithSubmoduleAttributes(Instrument):
+    def __init__(self, name: str) -> None:
+        super().__init__(name)
+        self.module = self.add_submodule("module", InstrumentModule(self, "module"))
+        self.add_submodule("wrapped", InstrumentModule(self, "wrapped"))
+        self.assigned_first = InstrumentModule(self, "assigned_first")
+        self.add_submodule("assigned_first", self.assigned_first)
+        self.optional: InstrumentModule | None = None
+        self.optional = self.add_submodule(
+            "optional", InstrumentModule(self, "optional")
+        )
+
+    @property
+    def wrapped(self) -> InstrumentModule | ChannelTuple:
+        return self.submodules["wrapped"]
+
+
+def test_submodule_stored_as_attribute_or_wrapped_in_property_does_not_warn(
+    request: FixtureRequest,
+) -> None:
+    # pytest turns warnings into errors, so any warning here fails the test
+    instrument = _InstrumentWithSubmoduleAttributes("submodule_attributes")
+    request.addfinalizer(instrument.close)
+
+    assert instrument.module is instrument.submodules["module"]
+    assert instrument.wrapped is instrument.submodules["wrapped"]
+    assert instrument.assigned_first is instrument.submodules["assigned_first"]
+    assert instrument.optional is instrument.submodules["optional"]
+
+
 def test_instances(testdummy: DummyInstrument, parabola: MockParabola) -> None:
     instruments = [testdummy, parabola]
     for instrument in instruments:

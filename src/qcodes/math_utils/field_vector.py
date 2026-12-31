@@ -5,6 +5,7 @@ coordinate systems.
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, NamedTuple
 
 import numpy as np
@@ -99,8 +100,8 @@ class FieldVector:
         self._z = float(z) if z is not None else None
 
         self._r = float(r) if r is not None else None
-        self._theta = float(np.radians(theta)) if theta is not None else None
-        self._phi = float(np.radians(phi)) if phi is not None else None
+        self._theta = math.radians(theta) if theta is not None else None
+        self._phi = math.radians(phi) if phi is not None else None
         self._rho = float(rho) if rho is not None else None
 
         self._compute_unknowns()
@@ -113,7 +114,7 @@ class FieldVector:
 
         if attr_value is None:
             setattr(self, "_" + attr_name, value)
-        elif not np.isclose(attr_value, value):
+        elif not math.isclose(attr_value, value, rel_tol=1e-5, abs_tol=1e-8):
             raise ValueError(
                 f"Computed value of {attr_name} inconsistent with given value"
             )
@@ -134,12 +135,12 @@ class FieldVector:
         """Convert a cartesian set of coordinates to values of interest."""
         if x is None or y is None or z is None:
             return None
-        phi = np.arctan2(y, x)
-        rho = np.sqrt(x**2 + y**2)
-        r = np.sqrt(x**2 + y**2 + z**2)
+        phi = math.atan2(y, x)
+        rho = math.hypot(x, y)
+        r = math.hypot(rho, z)
         if r != 0:
             z_r_frac = z / r
-            # it it possible that z_r_frac is slightly larger than 1 or
+            # it is possible that z_r_frac is slightly larger than 1 or
             # slightly smaller than -1 due to floating point errors.
             # an example that triggers this is:
             # x=0, y=0, z=3.729170476738041e-155
@@ -147,7 +148,7 @@ class FieldVector:
                 z_r_frac = 1
             elif z_r_frac < -1:
                 z_r_frac = -1
-            theta = np.arccos(z_r_frac)
+            theta = math.acos(z_r_frac)
         else:
             theta = 0
 
@@ -160,10 +161,11 @@ class FieldVector:
         """Convert from spherical to other representations."""
         if r is None or theta is None or phi is None:
             return None
-        z = r * np.cos(theta)
-        x = r * np.sin(theta) * np.cos(phi)
-        y = r * np.sin(theta) * np.sin(phi)
-        rho = np.sqrt(x**2 + y**2)
+        z = r * math.cos(theta)
+        r_sin_theta = r * math.sin(theta)
+        x = r_sin_theta * math.cos(phi)
+        y = r_sin_theta * math.sin(phi)
+        rho = abs(r_sin_theta)
 
         return x, y, z, r, theta, phi, rho
 
@@ -174,12 +176,12 @@ class FieldVector:
         """Convert from cylindrical to other representations."""
         if phi is None or rho is None or z is None:
             return None
-        x = rho * np.cos(phi)
-        y = rho * np.sin(phi)
-        r = np.sqrt(rho**2 + z**2)
+        x = rho * math.cos(phi)
+        y = rho * math.sin(phi)
+        r = math.hypot(rho, z)
         if r != 0:
             z_r_frac = z / r
-            # it it possible that z_r_frac is slightly larger than 1 or
+            # it is possible that z_r_frac is slightly larger than 1 or
             # slightly smaller than -1 due to floating point errors.
             # an example that triggers this is:
             # phi=0, rho=0, z=3.729170476738041e-155
@@ -187,7 +189,7 @@ class FieldVector:
                 z_r_frac = 1
             elif z_r_frac < -1:
                 z_r_frac = -1
-            theta = np.arccos(z_r_frac)
+            theta = math.acos(z_r_frac)
         else:
             theta = 0
 
@@ -275,7 +277,7 @@ class FieldVector:
 
         if component_name in ["theta", "phi"]:
             # convert angles to radians
-            value = np.radians(items[0][1])
+            value = math.radians(items[0][1])
         else:
             value = items[0][1]
 
@@ -299,7 +301,7 @@ class FieldVector:
         def convert_angle_to_degrees(name: str, value: float) -> float:
             # Convert all angles to degrees
             if name in ["theta", "phi"]:
-                return float(np.degrees(value))
+                return math.degrees(value)
             else:
                 return value
 
@@ -316,7 +318,7 @@ class FieldVector:
         for name in ["x", "y", "z"]:
             self_value = getattr(self, name)
             other_value = getattr(other, name)
-            if not np.isclose(self_value, other_value):
+            if not math.isclose(self_value, other_value, rel_tol=1e-5, abs_tol=1e-8):
                 return False
 
         return True
@@ -375,6 +377,9 @@ class FieldVector:
         assert self.y is not None
         assert self.z is not None
 
+        if ord is None or ord == 2:
+            return math.hypot(self.x, self.y, self.z)
+
         return float(np.linalg.norm([self.x, self.y, self.z], ord=ord))
 
     def distance(
@@ -404,7 +409,7 @@ class FieldVector:
     def theta(self) -> float | None:
         if self._theta is None:
             return None
-        return float(np.degrees(self._theta))
+        return math.degrees(self._theta)
 
     @property
     def r(self) -> float | None:
@@ -414,7 +419,7 @@ class FieldVector:
     def phi(self) -> float | None:
         if self._phi is None:
             return None
-        return float(np.degrees(self._phi))
+        return math.degrees(self._phi)
 
     # Representation Methods #
 

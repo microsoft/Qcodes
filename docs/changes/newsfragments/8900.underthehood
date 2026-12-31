@@ -1,0 +1,2 @@
+``FieldVector`` now uses the ``math`` module instead of numpy for scalar operations, making
+coordinate conversions faster.

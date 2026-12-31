@@ -980,7 +980,7 @@ class ParameterBase(
             elif value is not None:
                 # an empty cache (None) is returned as it is
                 try:
-                    value = self.inverse_val_mapping[int(value)]  # type: ignore[call-overload]
+                    value = self.inverse_val_mapping[int(value)]  # pyright: ignore[reportArgumentType]
                 except (ValueError, KeyError):
                     raise KeyError(f"'{value}' not in val_mapping")
 

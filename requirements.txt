@@ -61,7 +61,7 @@ dask==2026.11.0
     # via
     #   qcodes (pyproject.toml)
     #   qcodes
-debugpy==1.8.22
+debugpy==1.8.23
     # via ipykernel
 defusedxml==0.7.1
     # via nbconvert
@@ -82,7 +82,7 @@ fsspec==2026.9.0
     # via dask
 furo==2025.12.19
     # via qcodes (pyproject.toml)
-h5netcdf==1.8.3
+h5netcdf==1.9.0
     # via
     #   qcodes (pyproject.toml)
     #   qcodes
@@ -94,7 +94,7 @@ h5py==3.16.0
     #   qcodes-loop
 hickle==5.0.4
     # via qcodes-loop
-hypothesis==6.170.44
+hypothesis==6.177.3
     # via qcodes (pyproject.toml)
 idna==3.22
     # via requests
@@ -160,7 +160,7 @@ kiwisolver==1.5.1
     # via matplotlib
 lazy-loader==0.6
     # via qcodes-loop
-libcst==1.9.0
+libcst==1.10.0
     # via qcodes (pyproject.toml)
 librt==0.17.0
     # via mypy
@@ -186,7 +186,7 @@ matplotlib-inline==0.2.2
     #   ipython
 mistune==3.4.0
     # via nbconvert
-mypy==2.4.1
+mypy==2.5.0
     # via qcodes (pyproject.toml)
 mypy-extensions==1.2.0
     # via
@@ -229,7 +229,7 @@ numpy==2.5.5
     #   zhinst-timing-models
     #   zhinst-toolkit
     #   zhinst-utils
-opentelemetry-api==1.46.1
+opentelemetry-api==1.46.2
     # via
     #   qcodes (pyproject.toml)
     #   qcodes
@@ -270,7 +270,7 @@ pillow==13.0.0
     #   qcodes (pyproject.toml)
     #   matplotlib
     #   qcodes
-platformdirs==4.14.10
+platformdirs==4.16.0
     # via jupyter-core
 pluggy==1.7.0
     # via
@@ -282,7 +282,7 @@ psutil==7.2.2
     # via ipython
 pure-eval==0.2.4
     # via stack-data
-pyarrow==26.0.1
+pyarrow==27.0.0
     # via
     #   qcodes (pyproject.toml)
     #   qcodes
@@ -297,7 +297,7 @@ pygments==2.21.0
     #   nbconvert
     #   pytest
     #   sphinx
-pyparsing==3.3.3
+pyparsing==3.3.4
     # via matplotlib
 pytest==9.2.0
     # via
@@ -312,7 +312,7 @@ pytest-cov==7.1.0
     # via qcodes (pyproject.toml)
 pytest-mock==3.17.0
     # via qcodes (pyproject.toml)
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
     # via qcodes (pyproject.toml)
 python-dateutil==4.0.0
     # via
@@ -326,7 +326,7 @@ pyvisa==1.16.2
     #   qcodes
 pyvisa-sim==0.7.1
     # via qcodes (pyproject.toml)
-pyyaml==6.0.4
+pyyaml==6.0.5
     # via
     #   dask
     #   libcst
@@ -371,7 +371,7 @@ snowballstemmer==3.2.1
     # via sphinx
 sortedcontainers==2.4.0
     # via hypothesis
-soupsieve==4.1.4
+soupsieve==4.1.6
     # via beautifulsoup4
 sphinx==8.2.3
     # via
@@ -425,7 +425,7 @@ towncrier==26.9.0
     # via
     #   qcodes (pyproject.toml)
     #   sphinxcontrib-towncrier
-tqdm==4.70.1
+tqdm==4.70.2
     # via
     #   qcodes (pyproject.toml)
     #   qcodes
@@ -441,19 +441,19 @@ traitlets==5.16.1
     #   nbconvert
     #   nbformat
     #   nbsphinx
-turbohtml==1.16.5
+turbohtml==1.17.5
     # via nbconvert
-types-jsonschema==4.26.0.20261006
+types-jsonschema==4.26.0.20261220
     # via qcodes (pyproject.toml)
-types-networkx==3.6.1.20261204
+types-networkx==3.7.0.20261221
     # via qcodes (pyproject.toml)
-types-pywin32==312.0.0.20261202
+types-pywin32==312.0.0.20261221
     # via qcodes (pyproject.toml)
 types-requests==2.33.0.20261030
     # via qcodes (pyproject.toml)
-types-tabulate==0.10.0.20261206
+types-tabulate==0.10.0.20261217
     # via qcodes (pyproject.toml)
-types-tqdm==4.70.0.20261204
+types-tqdm==4.70.0.20261217
     # via qcodes (pyproject.toml)
 typing-extensions==4.16.0
     # via
@@ -477,7 +477,7 @@ uncertainties==3.2.3
     # via
     #   qcodes (pyproject.toml)
     #   qcodes
-urllib3==2.8.0
+urllib3==2.8.1
     # via
     #   requests
     #   types-requests
