@@ -111,7 +111,10 @@ def apply_color_scale_limits(
     else:
         data_lim = cast("tuple[float, float]", tuple(sorted(data_lim)))
     # if `None` is provided in the new limits don't change this limit
-    vlim = [new or old for new, old in zip(new_lim, colorbar.mappable.get_clim())]
+    vlim = [
+        old if new is None else new
+        for new, old in zip(new_lim, colorbar.mappable.get_clim())
+    ]
     # sort limits in case they were given in a wrong order
     vlim = sorted(vlim)
     # detect exceeding colorscale and apply new limits
