@@ -10,6 +10,7 @@ from qcodes.instrument_drivers.Lakeshore import (
     LakeshoreModel325Sensor,
     LakeshoreModel325Status,
 )
+from qcodes.utils import QCoDeSDeprecationWarning
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -38,8 +39,46 @@ def test_output_range(lakeshore_325: LakeshoreModel325) -> None:
     heater_1.output_range("High (25W)")
     assert heater_1.output_range() == "High (25W)"
 
-    heater_2.output_range("Low (2.5W)")
-    assert heater_2.output_range() == "Low (2.5W)"
+    heater_2.output_range("On")
+    assert heater_2.output_range() == "On"
+    heater_2.output_range("Off")
+    assert heater_2.output_range() == "Off"
+
+
+def test_loop_2_output_range_sends_raw_values(
+    lakeshore_325: LakeshoreModel325, mocker: "MockerFixture"
+) -> None:
+    heater_2 = lakeshore_325.heater_2
+    write_raw = mocker.spy(lakeshore_325, "write_raw")
+
+    heater_2.output_range("On")
+    write_raw.assert_called_with("RANGE 2, 1")
+    heater_2.output_range("Off")
+    write_raw.assert_called_with("RANGE 2, 0")
+
+
+def test_loop_2_low_output_range_is_deprecated(
+    lakeshore_325: LakeshoreModel325,
+) -> None:
+    heater_2 = lakeshore_325.heater_2
+    with pytest.warns(QCoDeSDeprecationWarning, match="Use 'On' instead"):
+        heater_2.output_range("Low (2.5W)")
+    assert heater_2.output_range() == "On"
+
+
+def test_loop_2_rejects_unknown_output_range(
+    lakeshore_325: LakeshoreModel325,
+) -> None:
+    with pytest.raises(ValueError, match="Medium"):
+        lakeshore_325.heater_2.output_range("Medium")
+    assert lakeshore_325.heater_2.output_range() == "Off"
+
+
+def test_loop_1_output_range_has_no_on_value(
+    lakeshore_325: LakeshoreModel325,
+) -> None:
+    with pytest.raises(ValueError, match="On"):
+        lakeshore_325.heater_1.output_range("On")
 
 
 def test_high_output_range_only_on_loop_1(lakeshore_325: LakeshoreModel325) -> None:
