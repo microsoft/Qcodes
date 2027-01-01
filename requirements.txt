@@ -441,7 +441,7 @@ traitlets==5.16.1
     #   nbconvert
     #   nbformat
     #   nbsphinx
-turbohtml==1.17.5
+turbohtml==1.18.0
     # via nbconvert
 types-jsonschema==4.26.0.20261220
     # via qcodes (pyproject.toml)
