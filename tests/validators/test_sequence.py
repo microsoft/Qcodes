@@ -61,3 +61,18 @@ def test_sorted() -> None:
     v4 = [1, 7, 2]
     with pytest.raises(ValueError, match="is required to be sorted"):
         sequence_validator.validate(v4)
+
+
+def test_zero_length() -> None:
+    validator = Sequence(length=0)
+    validator.validate([])
+    validator.validate(())
+    with pytest.raises(ValueError, match="has not length 0"):
+        validator.validate([7])
+
+
+def test_zero_length_valid_values() -> None:
+    validator = Sequence(Ints(), length=0)
+    assert validator.valid_values == ([],)
+    for value in validator.valid_values:
+        validator.validate(value)

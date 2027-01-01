@@ -1113,7 +1113,7 @@ class Sequence(Validator[typing.Sequence[Any]]):
     Args:
         elt_validator: Used to validate the individual elements of the
             :class:`Sequence`.
-        length: Length of sequence.
+        length: Required sequence length. None allows any length.
         require_sorted: True or False.
 
     """
@@ -1127,7 +1127,7 @@ class Sequence(Validator[typing.Sequence[Any]]):
         self._elt_validator = elt_validator
         self._length = length
         self._require_sorted = require_sorted
-        self._valid_values = ([vval for vval in elt_validator._valid_values],)
+        self._valid_values = ([] if length == 0 else list(elt_validator.valid_values),)
 
     def __repr__(self) -> str:
         msg = "<Sequence : "
@@ -1151,7 +1151,7 @@ class Sequence(Validator[typing.Sequence[Any]]):
         """
         if not isinstance(value, abc.Sequence):
             raise TypeError(f"{value!r} is not a sequence; {context}")
-        if self._length and not len(value) == self._length:
+        if self._length is not None and len(value) != self._length:
             raise ValueError(
                 f"{value!r} has not length {self._length} but {len(value)}"
             )
