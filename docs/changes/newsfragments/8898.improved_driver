@@ -1,0 +1,6 @@
+``Keithley7510`` reads the sense function on firmware that answers without quotes, such as
+1.7.18a, and a snapshot no longer times out. The settings of the AC voltage and AC current
+functions now reach the instrument; before, it refused their commands.
+``Keithley7510Sense.user_number`` starts at 1, so ``user_delay`` works without setting it
+first. While a digitize function is active, ``sense_function()`` returns ``'None'`` instead of
+raising ``KeyError``.
