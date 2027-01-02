@@ -23,7 +23,8 @@ def extract_param_values(snapshot: Snapshot) -> dict[ParameterKey, Any]:
     parameters = {}
     snapshot = snapshot.get("station", snapshot)
     for param_name, param in snapshot["parameters"].items():
-        parameters[param_name] = param["value"]
+        if "value" in param:
+            parameters[param_name] = param["value"]
     if "instruments" in snapshot:
         for instrument_name, instrument in snapshot["instruments"].items():
             for param_name, param in instrument["parameters"].items():
