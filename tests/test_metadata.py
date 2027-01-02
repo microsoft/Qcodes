@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 import pytest
 
 from qcodes.metadatable import Metadatable
@@ -100,6 +101,29 @@ def test_dataset_diff() -> None:
         ("correct", "right"): "only",
         ("another", "pi"): 3.1,
     }
+
+
+def test_diff_with_array_values() -> None:
+    left = {
+        "parameters": {
+            "same": {"value": np.array([1.0, 2.0])},
+            "changed": {"value": np.array([1.0, 2.0])},
+            "longer": {"value": np.array([1.0, 2.0])},
+        }
+    }
+    right = {
+        "parameters": {
+            "same": {"value": np.array([1.0, 2.0])},
+            "changed": {"value": np.array([1.0, 3.0])},
+            "longer": {"value": np.array([1.0, 2.0, 3.0])},
+        }
+    }
+
+    diff = diff_param_values(left, right)
+
+    assert set(diff.changed) == {"changed", "longer"}
+    assert diff.left_only == {}
+    assert diff.right_only == {}
 
 
 def test_station_diff() -> None:
