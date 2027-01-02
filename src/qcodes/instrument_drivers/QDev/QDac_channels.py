@@ -110,7 +110,7 @@ class QDevQDacChannel(InstrumentChannel["QDevQDac"]):
         )
         """Parameter slope"""
 
-        self.sync: Parameter = self.add_parameter(
+        self.sync: Parameter[int, Self] = self.add_parameter(
             "sync",
             label=f"Channel {channum} sync output",
             set_cmd=partial(self._parent._setsync, channum),
@@ -614,7 +614,7 @@ class QDevQDac(VisaInstrument):
         self._syncoutputs.append((chan, sync))
         return
 
-    def _getsync(self, chan: int) -> float:
+    def _getsync(self, chan: int) -> int:
         """
         get_cmd of the chXX_sync parameter
         """
