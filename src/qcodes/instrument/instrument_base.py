@@ -88,6 +88,18 @@ class InstrumentBase(MetadatableWithName, DelegateAttributes):
 
     """
 
+    snapshot_exclude: bool = False
+    """
+    If True, this is left out, and its parameters are not queried, when its
+    parent, a :class:`.ChannelTuple` that holds it, or a :class:`.Station` is
+    snapshotted, and when its parent or that tuple prints a readable snapshot.
+    Calling ``snapshot`` on it directly still works.
+
+    A driver can change this at any time, for example to leave out the
+    submodules whose settings do not apply in the present mode of the
+    instrument. It then has to do so wherever the mode can change.
+    """
+
     default_logger_scope: ClassVar[LoggerScope] = "shared"
     """
     Logger naming scope used for :attr:`log` (and
@@ -598,6 +610,7 @@ class InstrumentBase(MetadatableWithName, DelegateAttributes):
             "submodules": {
                 name: subm.snapshot(update=update)
                 for name, subm in self.submodules.items()
+                if not subm.snapshot_exclude
             },
             "parameters": {},
             "__class__": full_class(self),
@@ -692,7 +705,8 @@ class InstrumentBase(MetadatableWithName, DelegateAttributes):
             print(msg)
 
         for submodule in self.submodules.values():
-            submodule.print_readable_snapshot(update=update, max_chars=max_chars)
+            if not submodule.snapshot_exclude:
+                submodule.print_readable_snapshot(update=update, max_chars=max_chars)
 
     def invalidate_cache(self) -> None:
         """

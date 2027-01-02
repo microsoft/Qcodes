@@ -220,6 +220,9 @@ class Station(Metadatable, DelegateAttributes):
         closed, not only will it not be snapshotted, it will also be removed
         from the station during the execution of this function.
 
+        A component whose ``snapshot_exclude`` is True is left out, but stays in
+        the station.
+
         Args:
             update: What to do about the values stored in the snapshot of the
                 children (f.ex. instruments, parameters, components, etc.).
@@ -248,13 +251,16 @@ class Station(Metadatable, DelegateAttributes):
                 # station object, hence this 'if' allows to avoid
                 # snapshotting instruments that are already closed
                 if Instrument.is_valid(itm):
-                    snap["instruments"][name] = itm.snapshot(update=update)
+                    if not itm.snapshot_exclude:
+                        snap["instruments"][name] = itm.snapshot(update=update)
                 else:
                     components_to_remove.append(name)
             elif isinstance(itm, (Parameter, ManualParameter)):
                 if not itm.snapshot_exclude:
                     snap["parameters"][name] = itm.snapshot(update=update)
-            else:
+            elif not (
+                isinstance(itm, (InstrumentBase, ChannelTuple)) and itm.snapshot_exclude
+            ):
                 snap["components"][name] = itm.snapshot(update=update)
 
         for c in components_to_remove:
@@ -275,7 +281,8 @@ class Station(Metadatable, DelegateAttributes):
             component: Components to add to the Station.
             name: Name of the component.
             update_snapshot: Immediately update the snapshot
-                of each component as it is added to the Station.
+                of each component as it is added to the Station. A component
+                whose ``snapshot_exclude`` is True is not snapshotted.
 
         Returns:
             str: The name assigned this component, which may have been changed
@@ -283,7 +290,10 @@ class Station(Metadatable, DelegateAttributes):
 
         """
         try:
-            if not (isinstance(component, Parameter) and component.snapshot_exclude):
+            if not (
+                isinstance(component, (Parameter, InstrumentBase, ChannelTuple))
+                and component.snapshot_exclude
+            ):
                 component.snapshot(update="All" if update_snapshot else "Never")
         except Exception:
             log.exception(
